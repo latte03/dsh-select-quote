@@ -81,7 +81,10 @@ export interface SelectQuoteConfig {
 export const DEFAULT_CONFIG: Readonly<SelectQuoteConfig> = Object.freeze({
   triggerMode: 'auto',
   toolbarPlacement: 'below',
-  mergeHostSurface: false,
+  // Merged by default: the Host's own quote entry sits in the same place, and
+  // two pills over one selection overlap (issue #10). Off is the escape hatch
+  // for a Host that does not serve the selection slot at all.
+  mergeHostSurface: true,
   shortcut: false,
   showCopy: true,
   showTranslate: true,

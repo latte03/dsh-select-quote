@@ -11,12 +11,12 @@ A [DeepSeek Harness](https://deepseek-harness.github.io/deepseek-harness/guide/q
 
 ## Features
 
-- **Selection toolbar**: select text in the conversation or in a Sidebar file preview to get **Open link / Copy / Translate / Annotate / Ask in sidebar**
+- **Selection toolbar**: select text in the conversation or in a Sidebar file preview to get **Open link / Copy / Translate / Annotate / Ask in sidebar**. In the conversation the buttons ride inside the host's own quote pill by default instead of raising a second bar
 - **In-place translation**: streams next to the selection; the target follows the UI language by default and the result copies in one click, with per-session cache reuse
 - **Annotate and send**: **Annotate this conversation** is the main button, its chevron sends the passage elsewhere; the source keeps an arrow mark, the target shows "From: <session>", and both sides jump back
 - **Marks and summary**: annotated text keeps a tint and an ordinal mark; the card above the composer edits, deletes, or jumps back, and clears on send. A lone annotation shows its quote and comment on the card itself; two or more are counted as "N annotations"
 - **Send annotations alone**: with annotations pending you can send on an empty composer; the message carries the quotes and no words
-- **Sidebar subagents**: ask about one passage without interrupting the main conversation; pick a separate model, or reuse the same subagent
+- **Sidebar subagents**: ask about one passage without interrupting the main conversation; pick a separate model, or reuse the same subagent. Creating one leaves a collapsed notice in the main conversation, and the answer stays in the sidebar
 - **Eight UI languages**: 简体中文 / English / 日本語 / Español / Français / Deutsch / Русский / Português
 
 ## Usage

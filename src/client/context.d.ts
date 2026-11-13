@@ -175,6 +175,15 @@ declare module '@deepseek-ai/cordis' {
        * Duplicate ids throw, and the reserved id `text` is rejected — the
        * plugin's rule id is its own namespace.
        */
+      /**
+       * Gesture handlers that may open the Host's own selection surface, keyed
+       * by id. Present from 0.2.2-rc.2; read only, to know whether merging our
+       * actions into that surface can work at all.
+       */
+      interactions?: {
+        /** Ids of every registered handler (`message-quotes` holds `quote`). */
+        getSnapshot(): readonly string[]
+      }
       userText: {
         register(rule: {
           id: string

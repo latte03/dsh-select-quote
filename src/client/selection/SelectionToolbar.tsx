@@ -29,6 +29,7 @@ import {
 } from './actions.ts'
 import { SelectionMenu } from './SelectionMenu.tsx'
 import { popoverEnter } from './popover-keys.ts'
+import { shouldDeferToHostPill } from './host-pill.ts'
 import { dismissHostPill, publishHostSurface } from './host-surface.ts'
 import { shouldCompactRow } from './host-surface-fit.ts'
 import { guardSurfacePress } from './pointer-guard.ts'
@@ -237,26 +238,21 @@ export function SelectionToolbar({ sessionId }: SelectionToolbarProps): ReactNod
     }
     // Merged mode: the Host paints its own pill next to the selection and our
     // actions ride inside it (see `HostQuoteSurface`), so an idle selection
-    // must not raise a second surface here. A step that is already running
-    // (comment, translate, right-click menu) is ours alone and keeps its host.
+    // must not raise a second surface here. The matrix lives in
+    // `host-pill.ts`: a running step (comment, translate, right-click menu), a
+    // latched menu or picker, a Sidebar file-preview selection, and a Host with
+    // no surface to merge into all keep this toolbar. Missing the probe reads
+    // as "no Host pill": a second bar is recoverable, no bar is not.
     if (
-      !touch &&
-      getConfig().mergeHostSurface &&
-      phaseRef.current === 'idle' &&
-      // A latched menu keeps its own host alive: this component returns null
-      // when `active` drops, and the menu is rendered by it. Without the guard
-      // a right-click raised the menu and the refresh queued by the same
-      // gesture (pointerdown/pointerup both schedule one) dropped `active`
-      // right after it — the menu appeared and vanished in the same frame.
-      // Same guard as the contextmenu-only branch above.
-      !menuRef.current &&
-      // The Host pill only exists over the transcript. A selection inside the
-      // right Sidebar's file preview has no Host surface to ride in, so that
-      // one keeps this toolbar even in merged mode.
-      next.surface !== 'sidebarFile' &&
-      // The target picker is our surface too: unmounting this component would
-      // take it down with the toolbar, so its latch keeps the host alive.
-      handoff.pickerRef.current === null
+      shouldDeferToHostPill({
+        mergeHostSurface: getConfig().mergeHostSurface,
+        touch,
+        phase: phaseRef.current,
+        menuOpen: menuRef.current !== null,
+        transcript: next.surface !== 'sidebarFile',
+        pickerOpen: handoff.pickerRef.current !== null,
+        hostPill: runtime.hostSelectionPill?.() ?? false,
+      })
     ) {
       setActive(null)
       return

@@ -41,7 +41,10 @@ export const Config = z.object({
   toolbarPlacement: z.union(['above', 'below']).default('below').volatile(),
   // The merged surface takes over the Host's `quote` cell, so its own quote
   // button becomes ours to render; off keeps the Host pill exactly as shipped.
-  mergeHostSurface: z.boolean().default(false).volatile(),
+  // On by default: the Host ships its own quote entry, and two pills over one
+  // selection overlap each other (issue #10). Turn it off to get our own bar
+  // back, which is the only surface a Host without that slot can show.
+  mergeHostSurface: z.boolean().default(true).volatile(),
   shortcut: z.boolean().default(false).volatile(),
   showCopy: z.boolean().default(true).volatile(),
   showTranslate: z.boolean().default(true).volatile(),

@@ -24,6 +24,7 @@ import { ModelSelect } from '../model/ModelSelect.tsx'
 import type { ModelChoice } from '../model/types.ts'
 import { runtime } from '../runtime.ts'
 import { LanguageMenu } from '../selection/LanguageMenu.tsx'
+import { mergeHostSurfaceWarning } from '../selection/host-pill.ts'
 import { getShortcutRows, subscribeShortcutRows } from '../shortcut-menu.ts'
 import { styles } from '../styles.ts'
 import { SettingsTabs } from './SettingsTabs.tsx'
@@ -283,6 +284,17 @@ function ConfigSection({
             on={current.mergeHostSurface}
             onChange={(next) => void form.set('mergeHostSurface', next)}
           />
+          {/* Merging is only as good as the surface it merges into. A Host
+              without its quotes plugin raises nothing on a selection, and the
+              toolbar then keeps itself (host-pill.ts) — say so here instead of
+              leaving the switch looking broken. Missing probe reads as "ok" so
+              an unknown shell never shows a warning it cannot back up. */}
+          {mergeHostSurfaceWarning({
+            mergeHostSurface: current.mergeHostSurface,
+            hostPill: runtime.hostSelectionPill?.() ?? true,
+          }) === 'host-missing' ? (
+            <SettingsNotice text={t('settings.mergeHostSurfaceMissing')} />
+          ) : null}
         </SettingsPanel>
       ) : null}
       {group === 'buttons' ? (

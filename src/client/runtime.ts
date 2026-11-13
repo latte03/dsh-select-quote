@@ -113,6 +113,15 @@ export const runtime: {
    * is then simply not offered.
    */
   openPluginSettings?: () => void
+  /**
+   * Whether the Host paints a selection surface at all.
+   *
+   * The merged mode hands our actions to the Host's pill, which only exists
+   * while some plugin has registered a text-interaction handler. Reading false
+   * must keep our own toolbar: a selection with no surface would have no
+   * actions anywhere (see `selection/host-pill.ts`).
+   */
+  hostSelectionPill?: () => boolean
 } = {}
 
 export function setRuntimeSession(sessionId: string | undefined): void {

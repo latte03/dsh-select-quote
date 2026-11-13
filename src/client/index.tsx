@@ -628,6 +628,22 @@ function applyBody(ctx: Context): void {
     const rules = scope.uiConversation?.userText
     if (typeof rules?.register !== 'function') return
     scope.effect(() => rules.register(createProtocolRule()), 'dsh-select-quote: user-text rule')
+
+    // Merged mode hands our actions to the Host's selection pill, which only
+    // exists while some plugin has registered a gesture handler that opens it.
+    // A shell without its quotes plugin raises nothing on a selection, so the
+    // toolbar must not defer there (it would show no actions at all). Handler
+    // registration happens at boot, so one live read is enough.
+    const interactions = scope.uiConversation?.interactions
+    runtime.hostSelectionPill = () =>
+      typeof interactions?.getSnapshot === 'function'
+      && interactions.getSnapshot().length > 0
+    scope.effect(
+      () => () => {
+        delete runtime.hostSelectionPill
+      },
+      'dsh-select-quote: host selection pill probe',
+    )
   })
 
   // Root: always mounted selection toolbar + comment popover.

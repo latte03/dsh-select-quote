@@ -23,7 +23,7 @@ describe('normalizeConfig', () => {
     expect(normalizeConfig({ triggerMode: 'both' })).toEqual({
       triggerMode: 'both',
       toolbarPlacement: 'below',
-      mergeHostSurface: false,
+      mergeHostSurface: true,
       shortcut: false,
       showCopy: true,
       showTranslate: true,
@@ -41,7 +41,7 @@ describe('normalizeConfig', () => {
     expect(normalizeConfig({ shortcut: true })).toEqual({
       triggerMode: 'auto',
       toolbarPlacement: 'below',
-      mergeHostSurface: false,
+      mergeHostSurface: true,
       shortcut: true,
       showCopy: true,
       showTranslate: true,
@@ -83,8 +83,16 @@ describe('normalizeConfig', () => {
   })
 
   it('keeps the merge switch only when boolean', () => {
-    expect(normalizeConfig({ mergeHostSurface: true }).mergeHostSurface).toBe(true)
-    expect(normalizeConfig({ mergeHostSurface: 'yes' }).mergeHostSurface).toBe(false)
+    expect(normalizeConfig({ mergeHostSurface: false }).mergeHostSurface).toBe(false)
+    expect(normalizeConfig({ mergeHostSurface: 'yes' }).mergeHostSurface).toBe(true)
+  })
+
+  // Merged by default since the Host grew its own quote entry: two piles over
+  // one selection overlap (issue #10). Flipping this back is a product
+  // decision, so it has to be a red test rather than a silent default.
+  it('merges into the Host surface unless the user turns it off', () => {
+    expect(DEFAULT_CONFIG.mergeHostSurface).toBe(true)
+    expect(normalizeConfig(undefined).mergeHostSurface).toBe(true)
   })
 
   it('keeps the label switch only when boolean', () => {
@@ -188,7 +196,7 @@ describe('publishConfig', () => {
   const alternatives: Record<keyof SelectQuoteConfig, unknown> = {
     triggerMode: 'contextmenu',
     toolbarPlacement: 'above',
-    mergeHostSurface: true,
+    mergeHostSurface: false,
     shortcut: true,
     showCopy: false,
     showTranslate: false,
