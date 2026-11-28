@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.4.8](https://github.com/latte03/dsh-select-quote/compare/v0.4.7...v0.4.8) (2026-11-28)
+
+### Features
+
+* 并入官方浮层改为默认，宿主没有浮层时保留自己的工具条 ([fa3a6e5](https://github.com/latte03/dsh-select-quote/commit/fa3a6e541e0b73b6d9d80d4c5383cb6eda5050b1)), references [#10](https://github.com/latte03/dsh-select-quote/issues/10)
+* 侧边提问创建后给主会话留一条创建通知 ([5bec8ef](https://github.com/latte03/dsh-select-quote/commit/5bec8efde5ad37fce6279e86c8a5e17f11f1da19))
+* 扩展文档批注并支持宿主原生引文 ([fa14399](https://github.com/latte03/dsh-select-quote/commit/fa1439931da0b9256950d51ab0064ac247b46104))
+
+### Bug Fixes
+
+* 修复原生引文混排与批注回跳并整理实现文档 ([f917fa1](https://github.com/latte03/dsh-select-quote/commit/f917fa15d67fee3e11f94ac769b8ae3449ba7755))
+
 ## [0.4.7](https://github.com/latte03/dsh-select-quote/compare/v0.4.6...v0.4.7) (2026-11-13)
 
 ### Bug Fixes
