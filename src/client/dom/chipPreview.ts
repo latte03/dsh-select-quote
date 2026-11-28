@@ -57,6 +57,7 @@ import { showToast } from '../ui/toast.ts'
 import {
   isSessionArchived,
   openConversation,
+  openDocumentSource,
   openSourceAndLocate,
   sessionTitleOf,
   workspaceTitleOf,
@@ -87,6 +88,7 @@ let activeText = ''
 let activeIndex = 0
 /** Set when a chip resolves to a cross-session quote: the jump opens the source. */
 let activeOrigin: AnnotationOrigin | null = null
+let activeDocument: ParsedAnnotation['document']
 let activeStart: number | undefined
 let activeEnd: number | undefined
 let pinned = false
@@ -193,6 +195,12 @@ function reposition(): void {
 }
 
 function jumpToMark(event: MouseEvent): void {
+  if (activeDocument) {
+    const source = activeDocument
+    closeChipPreview(false)
+    openDocumentSource(source)
+    return
+  }
   if (activeOrigin) {
     // Never close on a destination that cannot be opened: the preview is the
     // only place the archived state is explained.
@@ -582,6 +590,7 @@ export function showInlineQuotePreview(
   activeText = item.text
   activeIndex = index
   activeOrigin = item.origin ?? null
+  activeDocument = item.sources.find((source) => source.document !== undefined)?.document
   activeStart = undefined
   activeEnd = undefined
   pinned = nextPinned
@@ -627,6 +636,7 @@ export function showTranscriptQuotePreview(
   activeText = quote.text
   activeIndex = index
   activeOrigin = quote.origin ?? null
+  activeDocument = quote.document
   activeStart = quote.startOffset
   activeEnd = quote.endOffset
   pinned = nextPinned
@@ -636,7 +646,7 @@ export function showTranscriptQuotePreview(
       index,
       quote.text,
       quote.comment || null,
-      quote.document === undefined,
+      true,
       undefined,
       quote.origin,
       undefined,
@@ -714,6 +724,7 @@ function showChipPreview(chip: HTMLElement, index: number, nextPinned: boolean):
   activeText = text
   activeIndex = index
   activeOrigin = quote?.origin ?? null
+  activeDocument = quote?.document
   activeStart = quote?.startOffset
   activeEnd = quote?.endOffset
   if (activeOrigin && isSessionArchived(activeOrigin.sessionId)) {
@@ -1098,6 +1109,7 @@ function showDocumentAnnotationPreview(badge: HTMLElement, focus: boolean): void
   activeText = record.source.text
   activeIndex = index > 0 ? index : 1
   activeOrigin = null
+  activeDocument = undefined
   activeStart = undefined
   activeEnd = undefined
   pinned = true
@@ -1249,6 +1261,7 @@ export function closeChipPreview(restoreFocus: boolean): void {
   activeText = ''
   activeIndex = 0
   activeOrigin = null
+  activeDocument = undefined
   activeStart = undefined
   activeEnd = undefined
   pinned = false

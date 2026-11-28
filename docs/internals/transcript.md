@@ -8,7 +8,7 @@
 - 席位只拿到 `{ source, kind }`，没有正文。取正文两条路：①`source.rpcId` → `userMessageTextOf()` 在 Chat 快照里按 `data.source.rpcId` 命中；②没有 rpcId 时（侧边提问的激活提示就是 `source: { kind: "user" }`）退回按所在行的 `data-chat-flow-key` 查 `nodes.byKey`（`chatNodeTextOf`）。两条都拿不到就不渲染。
 - 协议块从气泡里消失靠 **`uiConversation.userText` 规则**（`transcript/protocol-rule.ts`，id `select-quote.annotations`，order 10100），不是改写 `data.content`。规则只认完整块，JSON 非法也照剥，其它文本原样返回。
 - 摘要块（`<TranscriptQuoteCard>`）是这条路径上唯一新增的 DOM：**一条消息只有一个块**，块上只显示条数，悬停列表里逐条展示选中文本 + 评论，点条目滚回正文对应 mark。不要退回「一条批注一张卡」。
-- **子会话（fork）要隔离**：复制过来的历史行带着父会话的 rpcId，卡片会二次渲染，所以 `runtime.isSubagentSession()` 为真时跳过带 rpcId 的继承行，只装饰它自己的那条提问（并给 mark 用机器人徽章）。
+- **子会话与侧栏 fork 要分开**：子代理复制父会话历史时，带父 rpcId 的继承行会跳过，只装饰自己的提问并用机器人徽章。侧栏 fork 也是 embedded/机器人语义，但首问是新的 rpcId，因此 `UserBeforeCard` 只对 `isSubagentSession` 跳过继承行，不吞掉侧栏首问自己的卡；侧栏 mark 还会顶掉父会话渗入的同 key job。
 
 ## 5. 正文 Mark：虚线下划线 + 末尾序号角标
 

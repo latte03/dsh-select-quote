@@ -1,6 +1,6 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { QuoteCard } from './composer/AnnotationPanel.tsx'
-import { attachConfigForm, getConfig } from './config.ts'
+import { attachConfigForm, getConfig, isConfigReady, subscribeConfig } from './config.ts'
 import { SelectionToolbar } from './selection/SelectionToolbar.tsx'
 import { HostQuoteSurface } from './selection/HostQuoteSurface.tsx'
 import { ConfigRow } from './settings/ConfigRow.tsx'
@@ -36,6 +36,10 @@ import { ensureToolbarStyles } from './styles.ts'
 import { disposeToast } from './ui/toast.ts'
 import type { SelectionSnapshot } from './dom/selection.ts'
 import type { ModelChoice, ModelGroup } from './model/types.ts'
+import { installSideForkChat } from './side-question/fork-chat.tsx'
+import { isKnownSideFork } from './side-question/fork-state.ts'
+import { runSideForkRetention, type SideForkRetentionApi } from './side-question/retention.ts'
+import { runSideQuestion } from './side-question/runSideQuestion.ts'
 import { runtime, setHandoffHost, type SidebarRightApi } from './runtime.ts'
 import {
   MAX_TRANSLATE_CHARS,
@@ -89,17 +93,6 @@ import {
  * session id arrives as a slot prop, so the service is not needed.
  */
 export const inject = ['slots', 'locale']
-
-/** Shape of the dynamic `remote.selectQuoteSideTask` namespace service. */
-interface SideTaskRemoteApi {
-  create(
-    agentId: string,
-    request: { prompt: string; label?: string; model?: ModelChoice },
-  ): Promise<
-    | { ok: true; value: { childId: string } }
-    | { ok: false; error: { message: string } }
-  >
-}
 
 /** Shape of the dynamic `remote.selectQuoteTranslate` namespace service. */
 interface TranslateRemoteApi {
@@ -221,6 +214,78 @@ function applyBody(ctx: Context): void {
       setDocumentPersistence(null)
     }
   }, 'dsh-select-quote: document annotation persistence')
+
+  // The side question is an ordinary Session fork with a native sidebar chat;
+  // the fork row stays out of the catalog until the user keeps it.
+  ctx.inject(
+    ['sessions', 'resources', 'sidebarRightTabs', 'sidebarRight', 'workspaces', 'uiWorkspace'],
+    (scope) => {
+      installSideForkChat(scope)
+      const modelDirectories = scope.get('modelDirectories') as
+        | Context['modelDirectories']
+        | undefined
+      const openSideTask = async (
+        snapshot: SelectionSnapshot,
+        question: string,
+        model: ModelChoice | null,
+      ): Promise<void> => {
+        const sessionId = runtime.sessionId
+        if (!sessionId) throw new Error('no active session')
+        const source = snapshot.source
+        const prompt = composeQuotedMessage(question, {
+          text: snapshot.text,
+          ...(source === undefined
+            ? {}
+            : {
+                source: {
+                  text: snapshot.text,
+                  messageId: source.messageId,
+                  messageKind: source.messageKind,
+                  startOffset: source.startOffset,
+                  endOffset: source.endOffset,
+                },
+              }),
+        })
+        const excerpt = previewTitle(question, 24)
+        const label = excerpt
+          ? `${t('toolbar.askInSide')} · ${excerpt}`
+          : t('toolbar.askInSide')
+        const reuse = getConfig().sideTaskMode === 'reuse'
+        await runSideQuestion(
+          {
+            sessions: scope.sessions,
+            workspaces: scope.workspaces,
+            workspace: scope.uiWorkspace,
+            modelDirectories,
+            sidebar: scope.sidebarRight,
+          },
+          {
+            parentSessionId: sessionId,
+            prompt,
+            label,
+            model: reuse ? null : model,
+            reuse,
+          },
+        )
+      }
+      runtime.sideTask = openSideTask
+      scope.effect(
+        () => () => {
+          if (runtime.sideTask === openSideTask) delete runtime.sideTask
+        },
+        'dsh-select-quote: side task',
+      )
+    },
+  )
+
+  // A side fork is an ordinary Session rendered in the sidebar; it must not
+  // steal the main binding from the root selection toolbar.
+  ctx.effect(() => {
+    runtime.isSidebarForkSession = isKnownSideFork
+    return () => {
+      delete runtime.isSidebarForkSession
+    }
+  }, 'dsh-select-quote: side fork session guard')
 
   // Dictionary registrations are owned effects; the fallback chain must end at
   // `en`, and both shipped host locales are required in one typed call.
@@ -414,27 +479,25 @@ function applyBody(ctx: Context): void {
   })
 
   /**
-   * Side task and translation share one Remote descriptor group. The side task
-   * asks the Host to start a fork-backed subagent for the live session; the
-   * translation runs one direct model call with no conversation context. Only a
-   * subagent session carries `origin: "subagent"` — which is what keeps it out
-   * of the ordinary list.
+   * Translation runs one direct model call with no conversation context, and
+   * side-fork retention asks the Host to unlink old archived forks. Both are
+   * direct Remote namespaces.
    *
    * `$mount` installs each namespace as its own dynamic service
-   * (`remote.<namespace>`); the mount callback reads them back by that key, so
-   * each entry point only exists once its namespace is actually callable.
+   * (`remote.<namespace>`); the mount callback reads it back by that key, so
+   * the entry point only exists once its namespace is actually callable.
    */
   ctx.inject(['remote'], (scope) => {
     scope.effect(() => {
       let dispose: (() => Promise<void>) | undefined
       let stopped = false
-      let publishedSide:
-        | ((
-            snapshot: SelectionSnapshot,
-            question: string,
-            model: ModelChoice | null,
-          ) => Promise<void>)
-        | undefined
+      let stopConfig: (() => void) | undefined
+      let stopWorkspaces: (() => void) | undefined
+      let retentionKey = ''
+      let retentionRunning = false
+      let retentionPending = false
+      let retentionRetries = 0
+      let retentionTimer: ReturnType<typeof setTimeout> | undefined
       let publishedTranslate:
         | ((
             snapshot: SelectionSnapshot,
@@ -444,73 +507,73 @@ function applyBody(ctx: Context): void {
           ) => Promise<void>)
         | undefined
 
-      const publish = (): void => {
-        const api = scope.get('remote.selectQuoteSideTask') as SideTaskRemoteApi | undefined
-        // Only the Remote namespace decides whether the action exists. The
-        // sidebar is resolved when the question is actually sent: requiring it
-        // here made publication depend on service arrival order — the mount
-        // resolves asynchronously, and a sidebar that activated a moment later
-        // would leave the action permanently missing even though the Remote
-        // was ready.
-        if (api !== undefined) {
-          const openSideTask = async (
-            snapshot: SelectionSnapshot,
-            question: string,
-            model: ModelChoice | null,
-          ): Promise<void> => {
-            const sessionId = runtime.sessionId
-            if (!sessionId) throw new Error('no active session')
-            const sidebar = scope.get('sidebarRight') as SidebarRightApi | undefined
-            if (sidebar === undefined) throw new Error('the right sidebar is unavailable')
-            // Same wire format as the main conversation: the Host copies the
-            // prompt into the child's transcript, so the quote must be a parsed
-            // annotation block there, not prose the user never typed.
-            const source = snapshot.source
-            const prompt = composeQuotedMessage(question, {
-              text: snapshot.text,
-              ...(source === undefined
-                ? {}
-                : {
-                    source: {
-                      text: snapshot.text,
-                      messageId: source.messageId,
-                      messageKind: source.messageKind,
-                      startOffset: source.startOffset,
-                      endOffset: source.endOffset,
-                    },
-                  }),
-            })
-            // The Host uses this label for both the sidebar tab title and the
-            // parent's subagent catalog row, so repeated side questions stay
-            // distinguishable without opening each child.
-            const excerpt = previewTitle(question, 24)
-            const label = excerpt
-              ? `${t('toolbar.askInSide')} · ${excerpt}`
-              : t('toolbar.askInSide')
-            // The mounted namespace returns the gateway envelope; the child id
-            // only exists inside `value`.
-            // Reuse mode keeps one side child per main session, so it has no
-            // per-question route choice: the child keeps the model it was born
-            // with (the parent's, unless the first question overrode it).
-            const reuse = getConfig().sideTaskMode === 'reuse'
-            const outcome = await api.create(sessionId, {
-              label,
-              prompt,
-              ...(reuse ? { reuse: true } : model === null ? {} : { model }),
-            })
-            if (!outcome.ok) throw new Error(outcome.error.message)
-            const { childId } = outcome.value
-            const address = `dsh-resource://subagentchat/session/${encodeURIComponent(childId)}?parent=${encodeURIComponent(sessionId)}&mode=continuable`
-            sidebar.openResource(address, { kind: 'subagentchat' })
-          }
-
-          publishedSide = openSideTask
-          runtime.sideTask = openSideTask
+      /**
+       * Archived forks are invisible, so their logs otherwise accumulate
+       * forever. Config readiness gates this because the defaults must not
+       * delete anything before the Host sent the form.
+       *
+       * The run is keyed on the period *and* the archive set: the workspace
+       * catalog hydrates after activation, so the startup pass can see an
+       * empty archive list. Keying on both makes that pass redo itself when
+       * the real set lands (the list subscription below) instead of retiring
+       * the period against empty data for the whole page life.
+       */
+      const runRetention = (): void => {
+        if (stopped || !isConfigReady()) return
+        const days = getConfig().sideForkRetentionDays
+        if (days <= 0) return
+        const api = scope.get('remote.selectQuoteSideForkRetention') as
+          | SideForkRetentionApi
+          | undefined
+        if (api === undefined || typeof api.prune !== 'function') return
+        // Retention is the only path that needs the catalog services. Looking
+        // them up here keeps translation mountable on a shell without them.
+        const sessions = scope.get('sessions') as Context['sessions'] | undefined
+        const workspaces = scope.get('workspaces') as Context['workspaces'] | undefined
+        if (sessions === undefined || workspaces === undefined) return
+        const archivedIds = workspaces.list.getSnapshot().archivedSessionIds ?? []
+        const key = `${days}|${archivedIds.join(',')}`
+        if (key === retentionKey) return
+        if (retentionRunning) {
+          retentionPending = true
+          return
         }
+        retentionKey = key
+        retentionRunning = true
+        void runSideForkRetention({
+          days,
+          api,
+          archivedIds,
+          summaries: sessions.list.getSnapshot().byId,
+        }).then(() => {
+          retentionRetries = 0
+        }).catch((error) => {
+          // Boot can abort the first call while the gateway settles; retry a
+          // bounded number of times instead of leaving this period unapplied
+          // until the user happens to change a setting.
+          retentionKey = ''
+          console.warn('dsh-select-quote: side-fork retention failed', error)
+          if (!stopped && retentionRetries < 2 && retentionTimer === undefined) {
+            retentionRetries += 1
+            retentionTimer = setTimeout(() => {
+              retentionTimer = undefined
+              runRetention()
+            }, 5000)
+          }
+        }).finally(() => {
+          retentionRunning = false
+          if (retentionPending) {
+            retentionPending = false
+            runRetention()
+          }
+        })
+      }
 
+      const publish = (): void => {
         const translateApi = scope.get('remote.selectQuoteTranslate') as
           | TranslateRemoteApi
           | undefined
+        runRetention()
         if (translateApi !== undefined) {
           const translate = async (
             snapshot: SelectionSnapshot,
@@ -567,6 +630,10 @@ function applyBody(ctx: Context): void {
         }
       }
 
+      stopConfig = subscribeConfig(runRetention)
+      // The archive set lands after activation; a change (including the first
+      // hydration) re-runs retention under the new key.
+      stopWorkspaces = scope.get('workspaces')?.list?.subscribe?.(runRetention)
       void scope.remote.$mount(pluginRemote).then(
         (value) => {
           if (stopped) {
@@ -583,9 +650,9 @@ function applyBody(ctx: Context): void {
 
       return () => {
         stopped = true
-        if (publishedSide !== undefined && runtime.sideTask === publishedSide) {
-          delete runtime.sideTask
-        }
+        stopConfig?.()
+        stopWorkspaces?.()
+        if (retentionTimer !== undefined) clearTimeout(retentionTimer)
         if (publishedTranslate !== undefined && runtime.translate === publishedTranslate) {
           delete runtime.translate
         }
@@ -660,7 +727,7 @@ function applyBody(ctx: Context): void {
   // show its whole JSON payload in the bubble. Claim the protocol span here so
   // the durable bubble renders only the user's own words.
   //
-  // Required service: this plugin targets dsh 0.2.2-rc.1 and later, where the
+  // Required service: this plugin targets dsh 0.2.2-rc.2 and later, where the
   // rule registry is part of the client. A host without it would paint the raw
   // block, so the feature detection below is a guard, not a compatibility path.
   ctx.inject(['uiConversation'], (scope) => {

@@ -35,10 +35,12 @@ pnpm run release     # check → 追加 CHANGELOG.md → 提升版本号并打 t
 | `plugins.bundle.config` | keyed slot | 按包名 `dsh-select-quote`：插件页**外层**（描述与行列表之间）直接渲染的分段控件、快捷键开关，以及开关下方从宿主 catalog 读取的当前键位；注册包在 `ctx.configForms.whileServed(['select-quote'], …)` 里，表单控制器经 slot `inject` 以 `configForm` prop 传入 |
 | `ctx.uiConversation.userText` | 规则 | `select-quote.annotations`（order 10100）：气泡文本由宿主工厂生成时剥掉协议块，不再重写 `data.content` |
 | `ctx.shortcuts` | 命令 | `select-quote.openMenu` / `select-quote.addToTask`：`shortcut` 开启时一起注册；无选区返回 `blocked`，评论步骤未完成时也返回 `blocked`，命中时经 `runtime.selection` 打开菜单 / 保存批注并开评论框；设置区订阅 `ctx.shortcuts.catalog` 显示当前键位；缺该服务时插件照常工作（见[机制 15](selection-and-documents.md)） |
-| `ctx.sessions` | 客户端服务 | 读会话摘要的 `origin`，让侧边子代理会话不接管主会话绑定（见[机制 16](features.md)）；跨会话批注另读标题 / `updatedAt` / `cwd` / `blank`，并用 `create()` 静默新建空白会话（见[机制 18](features.md)） |
-| `ctx.workspaces` / `ctx.uiWorkspace` | 客户端服务（可选） | 读工作区分组与 `archivedSessionIds`，用 `openSession()` 在会话间跳转；三者（含 `sessions.create`）缺任一项时隐藏「放入会话」入口，插件照常激活（见[机制 18](features.md)） |
-| `ctx.modelDirectories` | 客户端服务（可选） | 读主会话的模型目录快照，给侧边提问的模型 chip 提供分组、搜索与推理等级；只读，不调用 `select()`（见[机制 16](features.md)） |
-| `remote.selectQuoteSideTask` / `remote.selectQuoteTranslate` | Typert Remote | Host 服务 `SelectQuoteSideTask` / `SelectQuoteTranslate` 经 `exports["./typert"]` 清单自动注册；`exports["./remote"]` 导出同一份可挂载贡献，客户端一次 `ctx.remote.$mount` 得到两个命名空间：客户端 `create(agentId, {prompt, label?, model?, reuse?})` 收到 `{ok:true,value:{childId}}` 或错误 envelope，Host 服务方法返回 `{childId}`（[机制 16](features.md)）；`translate(agentId, {text, target, prompt, provider?, model?}, signal?)` 是 `mode: 'stream'` 的可取消流，逐帧产出 thinking / reasoning / text / done（[机制 17](features.md)） |
+| `ctx.sessions` | 客户端服务 | 跨会话批注读标题 / `updatedAt` / `cwd` / `blank` 并用 `create()` 新建空白会话；侧边提问用 `fork()` / `retain()` 和子会话 `prompt()` 驱动。已知侧栏 fork 不接管主会话绑定（见[机制 16](features.md)、[机制 18](features.md)） |
+| `ctx.workspaces` / `ctx.uiWorkspace` | 客户端服务（可选） | 读工作区分组与 `archivedSessionIds`，用 `openSession()` 跳转；侧边 fork 关闭归档、重开取消归档。handoff 缺 `sessions.create/list`、`workspaces.list`、`uiWorkspace.openSession` 时隐藏入口 |
+| `ctx.modelDirectories` | 客户端服务（可选） | 主会话目录给侧边提问 chip 提供分组、搜索与推理等级；新建 fork 后在子会话目录上 `select()`，主会话模型不变（见[机制 16](features.md)） |
+| `ctx.resources` / `ctx.sidebarRightTabs` / `ctx.sidebarRight` | 客户端服务 | 注册 `select-quote-side` 资源与标签，打开 `dsh-resource://select-quote-side/session/<child>`；侧栏 embedded 对话复用宿主 composer（见[机制 16](features.md)） |
+| `ctx.contextMenus` | 客户端服务（可选） | 给侧栏 fork 标签右键菜单加「保留到列表」；缺服务时标题前的书签图标仍可用 |
+| `remote.selectQuoteTranslate` / `remote.selectQuoteSideForkRetention` | Typert Remote | 客户端 `$mount` 得到翻译流与 `prune({sessionIds, cutoffMs})`；后者只执行宿主复核后的会话目录删除（见[机制 16](features.md)、[机制 17](features.md)） |
 | `ctx.locale` | 语言服务 | 宿主缺 `ja/es/fr/de/ru/pt` 时先 `addLanguage`，再 `register('select-quote', {zh,en})` + 六种语言包各一次三参 `register` + `bind('select-quote')`，见下面[第 10 节](platform.md) |
 
 不再注册 `select-quote` Chat 节点，也不再注册 Conversation Definition——摘要块内联在 `user` 节点里，原因见下面[第 4 节](transcript.md)。
@@ -47,16 +49,13 @@ pnpm run release     # check → 追加 CHANGELOG.md → 提升版本号并打 t
 
 ```
 .github/workflows/check.yml        # CI：push/PR 上跑 pnpm run check
-src/index.ts                       # Node 半：导出 17 个 volatile 配置字段（入口/按钮/翻译/侧边/快捷键），注册 SelectQuoteSideTask 与 SelectQuoteTranslate
+src/index.ts                       # Node 半：导出 18 个 volatile 配置字段，注册翻译与侧栏 fork 清理服务
 src/shared/identity.ts             # 包名、Loader 行 id、配置槽 key 的唯一来源
-src/shared/plugin-remote.ts        # 侧边提问 + 翻译的方法描述（Host 清单与客户端贡献共用）
-src/shared/side-task-reuse.ts      # 复用模式：确定性子会话 id 与 not-resumable 判定
-src/shared/side-question-dispatch.ts # 侧边提问的编排：复用续投 / not-resumable 回退 / 新建立即通知（可脱离 cordis 单测）
-src/shared/side-question-notice.ts  # 创建通知的消息与 summary 预算（notice form，插件自有 source.kind，不 import 宿主包）
+src/shared/plugin-remote.ts        # 翻译流 + 侧栏 fork prune 的方法描述（Host 清单与客户端贡献共用）
 src/shared/remote-info.ts          # RemoteInfo / NamedInput / ResultValue 的最小实现（不 require 宿主协议包）
 src/typert.ts                      # Host Typert 清单（exports["./typert"] 自动注册，两个服务共用）
 src/remote.ts                      # Host-for-Client 贡献（exports["./remote"]，客户端与外部 assembly 共用）
-src/side-task-service.ts           # Host 服务：薄壳，转发到 createSideQuestion 并把通知失败记 warn
+src/side-fork-retention-service.ts # Host 服务：复核归档/非活动/seeded fork/路径/mtime 后删除会话目录
 src/translate-service.ts           # Host 服务：ctx.llm 直连模型，流式返回思考/累积译文/完成帧，关闭思考失败时上报思考态
 src/client/remote.ts               # 客户端 Typert 贡献：重新导出 ./remote 后 $mount
 src/client/index.tsx               # Client 半入口：注册 Slot、配置跟随、语言词典与装饰观察者；发布翻译桥与全局模型目录
@@ -70,7 +69,13 @@ src/client/settings/settingsGroups.ts    # 组 → 配置字段的归属表（se
 src/client/selection/SelectionToolbar.tsx # 划词协调器：选中态、相位机与收尾顺序；动作分发与快捷键桥（state/open/add），各动作的状态与生命周期在同目录 flow hook 里
 src/client/selection/useSelectionMenu.ts # 右键/快捷键菜单：选中快照锁存 + 同步 ref（DOM 监听在渲染之间关闭它）
 src/client/selection/useAnnotationFlow.ts # 批注评论：打开即保存、评论补写、完成/外部关闭、宿主“加入任务”入口
-src/client/selection/useSideQuestion.ts # 侧边提问：问题与模型座、目录解析、发送到 Host、Enter/Escape 手势
+src/client/selection/useSideQuestion.ts # 侧边提问：问题与模型座、目录解析、发送后消费选中批注、Enter/Escape 手势
+src/client/side-question/runSideQuestion.ts # fork → retain → rename/select → prompt → 打开侧栏的编排
+src/client/side-question/fork-chat.tsx # 侧栏资源、标签、embedded 会话与保留入口
+src/client/side-question/fork-state.ts # hidden/known/kept 集合与归档台账
+src/client/side-question/reuse-state.ts # parent→child 复用映射（localStorage）
+src/client/side-question/retention.ts # 客户端清理候选筛选、调度与 Remote 调用
+src/client/side-question/protocol.ts # 侧栏资源协议、kind 与地址
 src/client/selection/useHandoffFlow.ts # 放入流程：目标目录与订阅、目标选择器、写入/跳转、取消时的评论记忆
 src/client/selection/useTranslatePopover.ts # 翻译流程：目标语言解析、流式请求与取消、复制反馈、缓存、浮层重排/Escape/焦点
 src/client/selection/useSystemActions.ts # 复制与打开链接：交给系统后收起浮层，失败保留当前表面
@@ -156,7 +161,7 @@ src/client/styles.ts                 # 按序拼接四层 CSS、注入 style、�
 src/client/styles/tokens.ts          # 第 1 层：产品 token 的 --dsq-* 别名
 src/client/styles/atoms.ts           # 第 2 层：形状原子表，规则与类名同源生成
 src/client/styles/components/index.ts # 第 3 层拼接入口：按原顺序组合下列子系统
-src/client/styles/components/{selection,model,annotations,documents,composer,preview,handoff,toast,a11y,settings}.ts # 组件样式，模块顺序即层叠顺序
+src/client/styles/components/{selection,model,annotations,documents,composer,preview,handoff,toast,a11y,settings,side}.ts # 组件样式，模块顺序即层叠顺序
 src/client/styles/host.ts            # 第 4 层：keyframes、主题翻转与触达宿主 DOM 的规则
 src/client/runtime.ts              # 跨 slot 的运行时共享（sessionId、selection 快捷键桥、sideTask、translate、全局模型目录、配置写入器、子代理会话判定）
 src/client/context.d.ts            # 客户端 Context 服务的类型补充

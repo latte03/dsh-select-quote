@@ -1,11 +1,11 @@
 # dsh-select-quote · [简体中文](README.md)
 
-A [DeepSeek Harness](https://deepseek-harness.github.io/deepseek-harness/guide/quickstart) client plugin: selection annotations and quotes, in-place translation, and sidebar subagent questions. The selected text and your comment ride along with the next message; the text keeps its highlight and ordinal mark for jumping back.
+A [DeepSeek Harness](https://deepseek-harness.github.io/deepseek-harness/guide/quickstart) client plugin: selection annotations and quotes, in-place translation, and sidebar questions on a fork of the conversation. The selected text and your comment ride along with the next message; the text keeps its highlight and ordinal mark for jumping back.
 
 [![DSH Open Plugins](https://img.shields.io/endpoint?url=https%3A%2F%2Fdshopen.org%2Fbadge%2Fdsh-select-quote.json)](https://dshopen.org/zh/plugins/dsh-select-quote/)
 [![awesome-dsh-plugin](https://awesome-dsh-plugin.com/badge.svg)](https://awesome-dsh-plugin.com/)
 [![npm monthly downloads](https://img.shields.io/npm/dm/dsh-select-quote)](https://www.npmjs.com/package/dsh-select-quote)
-[![DSH](https://img.shields.io/badge/DSH-%3E%3D0.2.2--rc.1-blue)](package.json)
+[![DSH](https://img.shields.io/badge/DSH-%3E%3D0.2.2--rc.2-blue)](package.json)
 
 ![dsh-select-quote](https://raw.githubusercontent.com/latte03/dsh-select-quote/main/assets/hero.png)
 
@@ -17,7 +17,7 @@ A [DeepSeek Harness](https://deepseek-harness.github.io/deepseek-harness/guide/q
 - **Annotate and send**: **Annotate this conversation** is the main button, its chevron sends the passage elsewhere; the source keeps an arrow mark and the target shows "From: <session>". The target can jump back to the source passage, and the source arrow can open the target conversation
 - **Marks and summary**: annotated text keeps a tint and an ordinal mark; the card above the composer edits, deletes, or jumps back, and clears on send. A lone annotation shows its quote and comment on the card itself; two or more are counted as "N annotations". Settings can switch to the host's native quote appearance, which inserts each annotation as a separate quote into the composer body; hover or focus still opens view, edit, and delete controls
 - **Send annotations alone**: with annotations pending you can send on an empty composer, without adding any typed text
-- **Sidebar subagents**: ask about one passage without interrupting the main conversation; pick a separate model, or reuse the same subagent. Creating one leaves a collapsed notice in the main conversation, and the answer stays in the sidebar
+- **Sidebar questions**: fork the conversation around one passage and follow up in the right Sidebar without interrupting the main conversation; pick a separate model, reuse the same side fork, or keep it in the session list from the tab's context menu or the bookmark before the active tab's title; archived, unkept side forks are deleted after the cleanup period (30 days by default, 0 turns it off)
 - **Eight UI languages**: 简体中文 / English / 日本語 / Español / Français / Deutsch / Русский / Português
 
 ## Usage

@@ -1,6 +1,6 @@
 import type { Context, Volatile } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
-import { SelectQuoteSideTask } from './side-task-service.ts'
+import { SelectQuoteSideForkRetention } from './side-fork-retention-service.ts'
 import { SelectQuoteTranslate } from './translate-service.ts'
 import { PACKAGE_NAME } from './shared/identity.ts'
 
@@ -31,6 +31,8 @@ export interface Config {
   /** Composer annotation appearance: our card or Host-like inline quotes. */
   annotationStyle: Volatile<'card' | 'quote'>
   sideTaskMode: Volatile<'separate' | 'reuse'>
+  /** Days before an archived, unkept side fork is deleted; 0 disables cleanup. */
+  sideForkRetentionDays: Volatile<number>
   translateTarget: Volatile<'auto' | 'zh' | 'en' | 'ja' | 'es' | 'fr' | 'de' | 'ru' | 'pt'>
   translateHideSameLanguage: Volatile<boolean>
   translateProvider: Volatile<string>
@@ -58,6 +60,9 @@ export const Config = z.object({
   countAnimation: z.union(['none', 'subtle', 'dots']).default('subtle').volatile(),
   annotationStyle: z.union(['card', 'quote']).default('card').volatile(),
   sideTaskMode: z.union(['separate', 'reuse']).default('separate').volatile(),
+  // The client sends the cutoff only after its form reports ready, so a host
+  // that still runs this schema never gets a cleanup request it did not ask for.
+  sideForkRetentionDays: z.natural().max(3650).default(30).volatile(),
   translateTarget: z
     .union(['auto', 'zh', 'en', 'ja', 'es', 'fr', 'de', 'ru', 'pt'])
     .default('auto')
@@ -71,15 +76,14 @@ export const Config = z.object({
 export const name = PACKAGE_NAME
 
 export function apply(ctx: Context, _config: Config): void {
-  // Optional: the side-task entry point only exists where the subagent
-  // service does. Waiting on it at the top level would turn a shell without
-  // subagents into an activation failure instead of a missing button.
-  ctx.inject(['subagents'], (scope) => {
-    new SelectQuoteSideTask(scope)
-  })
   // Translation calls the provider directly; no subagent, no conversation
   // context. A shell without `llm` simply never publishes the button's bridge.
   ctx.inject(['llm'], (scope) => {
     new SelectQuoteTranslate(scope)
+  })
+  // The browser chooses candidates from its own archive ledger; this service
+  // only executes the Host-validated deletion it is asked for.
+  ctx.inject(['sessionPersistence', 'workspaceRegistry'], (scope) => {
+    new SelectQuoteSideForkRetention(scope)
   })
 }

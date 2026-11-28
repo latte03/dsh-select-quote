@@ -36,6 +36,8 @@ import {
 import { quotesOwnerBefore } from '../../src/client/dom/preview-anchors.ts'
 import { scrollToAnnotation } from '../../src/client/dom/scrollToAnnotation.ts'
 import { registerMessageQuotes } from '../../src/client/transcript/quote-registry.ts'
+import { runtime } from '../../src/client/runtime.ts'
+import type { ParsedAnnotation } from '../../src/client/protocol/annotation-protocol.ts'
 
 const D = (i: number): string => `:dsh-annotation{index="${i}"}`
 const CHIP = '[data-dsq-ann-directive]'
@@ -574,6 +576,48 @@ async function previewAnchors(): Promise<void> {
     document.querySelector('.dsq_annMarkFlash') === currentMark,
     document.querySelector('.dsq_annMarkFlash')?.getAttribute('data-dsq-ann-mark') ?? 'none')
   closeChipPreview(false)
+  document.querySelectorAll('.dsq_annMarkFlash').forEach((mark) => mark.classList.remove('dsq_annMarkFlash'))
+
+  const documentAnchor = document.createElement('span')
+  currentUser.append(documentAnchor)
+  const documentQuote: ParsedAnnotation = {
+    title: '文件',
+    text: '文件原文',
+    comment: '文件评论',
+    document: {
+      address: 'dsh-resource://file/session/example',
+      kind: 'text',
+      name: 'example.txt',
+      line: 2,
+      text: '文件原文',
+      rects: [],
+    },
+  }
+  let openedDocument: { address: string; kind: string } | undefined
+  const originalSidebar = runtime.sidebarRight
+  runtime.sidebarRight = {
+    openResource(address, options) {
+      openedDocument = { address, kind: options.kind }
+    },
+  }
+  try {
+    bindTranscriptQuotePreview(documentAnchor, documentQuote, 1)
+    documentAnchor.click()
+    await tick()
+    check('P7 native document quote preview keeps its jump action',
+      document.querySelector('[data-dsq-chip-jump]') !== null,
+      document.querySelector('[data-dsq-chip-preview]')?.textContent ?? '')
+    document.querySelector<HTMLButtonElement>('[data-dsq-chip-jump]')?.click()
+    await tick()
+    check('P7 native document quote opens its file preview',
+      openedDocument?.address === documentQuote.document?.address && openedDocument.kind === 'text',
+      JSON.stringify(openedDocument))
+  } finally {
+    closeChipPreview(false)
+    runtime.sidebarRight = originalSidebar
+  }
+  documentAnchor.remove()
+
   currentMark.style.display = 'none'
   document.querySelectorAll('.dsq_annMarkFlash').forEach((mark) => mark.classList.remove('dsq_annMarkFlash'))
   const originalJumpScroll = Element.prototype.scrollIntoView

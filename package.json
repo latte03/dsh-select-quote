@@ -1,7 +1,7 @@
 {
   "name": "dsh-select-quote",
-  "version": "0.4.8",
-  "description": "DeepSeek Harness web plugin: adds selection annotations, in-place translation, sidebar subagent questions and default-browser link opening. The selected text rides along with your next message, the source keeps its highlight and ordinal mark for jumping back, the menu opens on selection or from the right-click menu, and the translation model can be picked separately.",
+  "version": "0.4.10",
+  "description": "DeepSeek Harness web plugin: adds selection annotations, in-place translation, sidebar questions on a conversation fork and default-browser link opening. The selected text rides along with your next message, the source keeps its highlight and ordinal mark for jumping back, the menu opens on selection or from the right-click menu, and the translation model can be picked separately.",
   "keywords": [
     "deepseek",
     "deepseek-harness",
@@ -69,7 +69,7 @@
     "access": "public"
   },
   "engines": {
-    "dsh": ">=0.2.2-rc.1 <0.3.0-0"
+    "dsh": ">=0.2.2-rc.2 <0.3.0-0"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.0.2"

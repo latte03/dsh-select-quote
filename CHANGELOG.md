@@ -2,17 +2,25 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
-## [0.4.8](https://github.com/latte03/dsh-select-quote/compare/v0.4.7...v0.4.8) (2026-11-28)
-
-### Features
-
-* 并入官方浮层改为默认，宿主没有浮层时保留自己的工具条 ([fa3a6e5](https://github.com/latte03/dsh-select-quote/commit/fa3a6e541e0b73b6d9d80d4c5383cb6eda5050b1)), references [#10](https://github.com/latte03/dsh-select-quote/issues/10)
-* 侧边提问创建后给主会话留一条创建通知 ([5bec8ef](https://github.com/latte03/dsh-select-quote/commit/5bec8efde5ad37fce6279e86c8a5e17f11f1da19))
-* 扩展文档批注并支持宿主原生引文 ([fa14399](https://github.com/latte03/dsh-select-quote/commit/fa1439931da0b9256950d51ab0064ac247b46104))
+## [0.4.10](https://github.com/latte03/dsh-select-quote/compare/v0.4.9...v0.4.10) (2026-11-20)
 
 ### Bug Fixes
 
-* 修复原生引文混排与批注回跳并整理实现文档 ([f917fa1](https://github.com/latte03/dsh-select-quote/commit/f917fa15d67fee3e11f94ac769b8ae3449ba7755))
+* 批注预览列表支持滚动并消除首滚闪烁 ([99140d4](https://github.com/latte03/dsh-select-quote/commit/99140d4b8642a07a19b8638212fb106a1ee2c1fe))
+
+## [0.4.9](https://github.com/latte03/dsh-select-quote/compare/v0.4.8...v0.4.9) (2026-11-16)
+
+### Features
+
+* 侧栏提问归档支持按周期自动清理 ([1d3c75b](https://github.com/latte03/dsh-select-quote/commit/1d3c75bf82cf2a00edf97eccd7e03424f3c13e78))
+* 侧栏提问支持右键与标题书签保留 ([526bcfe](https://github.com/latte03/dsh-select-quote/commit/526bcfe35742daef8205029021c325ddc8188629))
+* 侧栏提问改为主会话 fork ([cbf3095](https://github.com/latte03/dsh-select-quote/commit/cbf30952638527ac5549966717445c4310c7e8b4))
+
+## [0.4.8](https://github.com/latte03/dsh-select-quote/compare/v0.4.7...v0.4.8) (2026-11-16)
+
+### Bug Fixes
+
+* 适配 dsh 0.2.2-rc.2 子代理契约并修复角标预览 ([fae1319](https://github.com/latte03/dsh-select-quote/commit/fae131917c9e4c14f0ac05f17ef221650c560fbf)), closes [#14](https://github.com/latte03/dsh-select-quote/issues/14)
 
 ## [0.4.7](https://github.com/latte03/dsh-select-quote/compare/v0.4.6...v0.4.7) (2026-11-13)
 
