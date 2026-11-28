@@ -61,7 +61,7 @@ import {
   sessionTitleOf,
   workspaceTitleOf,
 } from '../selection/navigation.ts'
-import type { AnnotationOrigin } from '../protocol/annotation-protocol.ts'
+import type { AnnotationOrigin, ParsedAnnotation } from '../protocol/annotation-protocol.ts'
 
 const HOVER_DELAY = 250
 /** Just enough for the pointer to cross the 8px gap into the preview. */
@@ -249,7 +249,7 @@ function jumpToMark(event: MouseEvent): void {
 
   // No visible mark (folded/collapsed): still land on the owning message even
   // when it currently measures zero, instead of giving up on the first test.
-  const fallback = card?.isConnected ? card : ownerItem?.isConnected ? ownerItem : sourceItem?.isConnected ? sourceItem : null
+  const fallback = sourceItem?.isConnected ? sourceItem : card?.isConnected ? card : ownerItem?.isConnected ? ownerItem : null
   if (fallback) {
     closeChipPreview(false)
     fallback.scrollIntoView({ block: 'center', behavior: 'smooth' })
@@ -266,7 +266,11 @@ function jumpToMark(event: MouseEvent): void {
   }
 
   // Last resort: the annotation's own text somewhere in the loaded transcript.
-  if (text && scrollToAnnotation(index, text)) {
+  if (text && scrollToAnnotation(index, text, {
+    messageId: messageId ?? undefined,
+    startOffset: activeStart,
+    endOffset: activeEnd,
+  })) {
     closeChipPreview(false)
     return
   }
@@ -581,6 +585,7 @@ export function showInlineQuotePreview(
   activeStart = undefined
   activeEnd = undefined
   pinned = nextPinned
+  document.body.setAttribute('data-dsq-quote-preview-open', 'true')
   mountPreview(
     buildPreview(index, item.text, item.comment ?? null, false, item.id),
     anchor.getBoundingClientRect(),
@@ -591,28 +596,106 @@ export function scheduleInlineQuotePreviewClose(): void {
   scheduleClose()
 }
 
+export function showTranscriptQuotePreview(
+  anchor: HTMLElement,
+  quote: ParsedAnnotation,
+  index: number,
+  nextPinned = false,
+): void {
+  cancelTimers()
+  if (!anchor.isConnected) return
+  if (activeChip === anchor && preview) {
+    pinned = pinned || nextPinned
+    return
+  }
+  closeChipPreview(false)
+  flushLeavingPreview()
+  const anchorOwner = anchor.closest('[data-chat-flow-key]')?.getAttribute('data-chat-flow-key') ?? null
+  let ownerKey = anchorOwner
+  let mark = ownerKey ? markByOwner(ownerKey, index) : findAnnotationMarkBefore(index, anchor)
+  if (!ownerKey) {
+    ownerKey =
+      quotesOwnerOf(mark) ??
+      mark?.closest('[data-chat-flow-key]')?.getAttribute('data-chat-flow-key') ??
+      null
+    if (ownerKey) mark = markByOwner(ownerKey, index) ?? mark
+  }
+  activeChip = anchor
+  activeMark = mark
+  activeOwnerKey = ownerKey
+  activeMessageId = quote.messageId ?? null
+  activeText = quote.text
+  activeIndex = index
+  activeOrigin = quote.origin ?? null
+  activeStart = quote.startOffset
+  activeEnd = quote.endOffset
+  pinned = nextPinned
+  document.body.setAttribute('data-dsq-quote-preview-open', 'true')
+  mountPreview(
+    buildPreview(
+      index,
+      quote.text,
+      quote.comment || null,
+      quote.document === undefined,
+      undefined,
+      quote.origin,
+      undefined,
+      quote.document ? `${quote.document.name ?? ''}${quote.document.page === undefined ? '' : ` · p. ${quote.document.page}`}` : undefined,
+    ),
+    anchor.getBoundingClientRect(),
+  )
+}
+
+export function bindTranscriptQuotePreview(
+  anchor: HTMLElement,
+  quote: ParsedAnnotation,
+  index: number,
+): void {
+  if (anchor.dataset.dsqTranscriptPreviewBound === 'true') return
+  anchor.dataset.dsqTranscriptPreviewBound = 'true'
+  anchor.tabIndex = 0
+  const show = (): void => showTranscriptQuotePreview(anchor, quote, index)
+  anchor.addEventListener('pointerenter', (event) => {
+    if (event.pointerType === 'touch') return
+    if (activeChip === anchor && preview) {
+      cancelClose()
+      return
+    }
+    show()
+  })
+  anchor.addEventListener('pointerleave', (event) => {
+    if (event.pointerType !== 'touch') scheduleClose()
+  })
+  anchor.addEventListener('focusin', show)
+  anchor.addEventListener('click', (event) => {
+    if (event.target instanceof Element && event.target.closest('button') !== null) return
+    show()
+  })
+  anchor.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && activeChip === anchor) {
+      event.preventDefault()
+      closeChipPreview(true)
+    }
+  })
+}
+
 function showChipPreview(chip: HTMLElement, index: number, nextPinned: boolean): void {
   cancelTimers()
   if (!chip.isConnected) return
-  let mark = findAnnotationMarkBefore(index, chip)
-  let ownerKey =
-    quotesOwnerOf(mark) ??
-    mark?.closest('[data-chat-flow-key]')?.getAttribute('data-chat-flow-key') ??
-    null
+  let ownerKey = quotesOwnerBefore(chip, index)
   let quote = ownerKey ? messageQuotes(ownerKey)?.[index - 1] : undefined
+  let mark = ownerKey ? markByOwner(ownerKey, index) : null
   if (!quote) {
-    const fallbackKey = quotesOwnerBefore(chip, index)
-    if (fallbackKey) {
-      ownerKey = fallbackKey
-      quote = messageQuotes(fallbackKey)?.[index - 1]
+    const guessedMark = findAnnotationMarkBefore(index, chip)
+    ownerKey =
+      quotesOwnerOf(guessedMark) ??
+      guessedMark?.closest('[data-chat-flow-key]')?.getAttribute('data-chat-flow-key') ??
+      null
+    quote = ownerKey ? messageQuotes(ownerKey)?.[index - 1] : undefined
+    if (ownerKey) {
+      mark = markByOwner(ownerKey, index)
+      if (!mark && quotesOwnerOf(guessedMark) === ownerKey) mark = guessedMark
     }
-  }
-  if (ownerKey) {
-    const exact = markByOwner(ownerKey, index)
-    if (exact) mark = exact
-    // A mark from a different owner is not the target this preview resolved;
-    // fall through to the message-level jump instead of flashing the wrong one.
-    else if (quotesOwnerOf(mark) !== ownerKey) mark = null
   }
   const text = (quote?.text ?? mark?.textContent ?? '').trim()
   if (text === '') return
@@ -1158,6 +1241,7 @@ export function closeChipPreview(restoreFocus: boolean): void {
   // NotFoundError.
   preview = null
   jumpButton = null
+  document.body.removeAttribute('data-dsq-quote-preview-open')
   activeChip = null
   activeMark = null
   activeOwnerKey = null

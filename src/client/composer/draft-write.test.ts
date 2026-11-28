@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { appendDraftText, writeDraft, type InputActionsFace } from './draft-write.ts'
+import { appendDraftText, insertDraftTextAtSelectionStart, writeDraft, type InputActionsFace } from './draft-write.ts'
 
 /** A host generation without the append-only verb (dsh < 0.2.2). */
 function legacyHost(): InputActionsFace & { written: string[] } {
@@ -28,10 +28,10 @@ function lexicalHost(initial: string) {
       captureInsertion() {
         return { start: 0, end: draft.length, draftRev: rev }
       },
-      insertText(text: string, span: { draftRev: number }) {
+      insertText(text: string, span: { start: number; end: number; draftRev: number }) {
         if (span.draftRev !== rev) return false
         state.inserted.push(text)
-        draft = text
+        draft = draft.slice(0, span.start) + text + draft.slice(span.end)
         rev += 1
         return true
       },
@@ -76,6 +76,21 @@ describe('writeDraft', () => {
     writeDraft(host.actions, 'different', 'abc')
     expect(host.state.inserted).toHaveLength(0)
     expect(host.state.setDraftCalls).toBe(1)
+  })
+})
+
+describe('insertDraftTextAtSelectionStart', () => {
+  it('inserts without replacing the selected text or rebuilding the document', () => {
+    const host = lexicalHost('abc')
+    const calls = host.actions.captureInsertion
+    host.actions.captureInsertion = () => ({ start: 1, end: 2, draftRev: calls!().draftRev })
+    expect(insertDraftTextAtSelectionStart(host.actions, 'X')).toBe(true)
+    expect(host.state.draft()).toBe('aXbc')
+    expect(host.state.setDraftCalls).toBe(0)
+  })
+
+  it('returns false when the host has no non-destructive insertion verb', () => {
+    expect(insertDraftTextAtSelectionStart(legacyHost(), 'X')).toBe(false)
   })
 })
 

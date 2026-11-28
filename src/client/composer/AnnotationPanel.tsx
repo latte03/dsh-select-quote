@@ -35,6 +35,7 @@ import { reconcileDraftMarker } from './useDraftMarker.ts'
 import { writeDraft, type InputActionsFace } from './draft-write.ts'
 import { useSendIntercept } from './useSendIntercept.ts'
 import { useInlineQuotes } from './useInlineQuotes.ts'
+import { readInlineQuoteDraft } from './inline-quotes.ts'
 
 export interface AnnotationPanelProps {
   useInput: <T>(selector: (state: { draft: string; draftRev: number }) => T) => T
@@ -104,6 +105,12 @@ export function AnnotationPanel({
     writeDraft(actionsRef.current, text, draftRef.current)
   }, [])
 
+  const readNativeDraft = useCallback((): string => {
+    const root = stackRef.current
+    const card = root === null ? null : composerCardOf(root)
+    return card === null ? draftRef.current : readInlineQuoteDraft(card) ?? draftRef.current
+  }, [])
+
   /**
    * Bumped whenever this component rewrites the draft itself.
    *
@@ -131,18 +138,6 @@ export function AnnotationPanel({
     sync()
     return subscribeAnnotations(sync)
   }, [sync, sessionId])
-
-  useSendIntercept({
-    itemCount: items.length,
-    draftRef,
-    actionsRef,
-    sessionId,
-    onSelfWrite: () => {
-      selfWrites.current += 1
-    },
-    onFolded: () => setItems(EMPTY),
-    foldingRef,
-  })
 
   // dsh-rewind refills a withdrawn message verbatim, protocol block included
   // (it reads the durable text blocks and writes them into the composer). Undo
@@ -201,6 +196,20 @@ export function AnnotationPanel({
     onRemove: onInlineRemove,
   })
 
+  useSendIntercept({
+    itemCount: items.length,
+    draftRef,
+    actionsRef,
+    sessionId,
+    serializeQuotes: inline.active,
+    readDraft: readNativeDraft,
+    onSelfWrite: () => {
+      selfWrites.current += 1
+    },
+    onFolded: () => setItems(EMPTY),
+    foldingRef,
+  })
+
   // Reserve draft height under the absolute summary (1/5-width card).
   useEffect(() => {
     if (inline.active) return
@@ -236,7 +245,7 @@ export function AnnotationPanel({
       openDocumentSource(item.document)
       return
     }
-    scrollToAnnotation(index + 1, item.text, item.id)
+    scrollToAnnotation(index + 1, item.text, { markId: item.id })
   }, [])
 
   const onItemRemove = useCallback((_index: number, item: AnnotationSummaryItem) => {

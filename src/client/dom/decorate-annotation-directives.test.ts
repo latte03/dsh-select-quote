@@ -7,6 +7,11 @@ describe('isOnlyDirective', () => {
     expect(isOnlyDirective('  :dsh-annotation{index="12"}  ')).toBe(true)
   })
 
+  it('accepts the common missing-d typo without accepting the placeholder', () => {
+    expect(isOnlyDirective(':sh-annotation{index="1"}')).toBe(true)
+    expect(isOnlyDirective(':sh-annotation{index="N"}')).toBe(false)
+  })
+
   it('rejects the placeholder shape the protocol header quotes', () => {
     // `N` is a letter; the strict pattern only takes digits, and the header
     // itself contains this literal.
@@ -26,6 +31,8 @@ describe('shouldChipCode', () => {
   it('chips the inline-code form the model was instructed to write', () => {
     const raw = ':dsh-annotation{index="1"}'
     expect(shouldChipCode(raw, raw, false)).toBe(true)
+    const alias = ':sh-annotation{index="1"}'
+    expect(shouldChipCode(alias, alias, false)).toBe(true)
   })
 
   it('tolerates surrounding whitespace inside the code span', () => {
@@ -73,6 +80,16 @@ describe('splitDirectives', () => {
 
   it('leaves an empty prefix when the directive opens the node', () => {
     expect(splitDirectives(':dsh-annotation{index="2"} 后文')).toEqual({
+      prefix: '',
+      segments: [
+        { kind: 'chip', index: 2 },
+        { kind: 'text', text: ' 后文' },
+      ],
+    })
+  })
+
+  it('splits the missing-d typo into the same chip', () => {
+    expect(splitDirectives(':sh-annotation{index="2"} 后文')).toEqual({
       prefix: '',
       segments: [
         { kind: 'chip', index: 2 },

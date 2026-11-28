@@ -13,7 +13,7 @@ import { KBD_GLYPH, Kbd } from './Kbd.tsx'
  * the scope they claim: a component that throws on a missing prop, drops a
  * label, inverts a conditional or prints an unresolved i18n key fails here.
  * Anything that needs geometry, the CSS cascade or the host DOM stays with the
- * real-client pass; see docs/internals.md for why that split is deliberate.
+ * real-client pass; see docs/internals/troubleshooting.md for why that split is deliberate.
  */
 
 beforeAll(() => {

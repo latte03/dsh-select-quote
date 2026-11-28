@@ -1,6 +1,6 @@
 # 历史调查记录（归档）
 
-只读存档。每条结论都已并入 [`../internals.md`](../internals.md) 正文或代码注释，这里保留过程与证据，仅供溯源——**不要据此推断现状**，以 internals.md 和当前代码为准。
+只读存档。每条结论都已并入 [`../internals.md`](../internals.md) 索引的主题文档或代码注释，这里保留过程与证据，仅供溯源——**不要据此推断现状**，以 internals 主题文档和当前代码为准。
 
 ---
 
@@ -14,7 +14,7 @@
 3. 「祖先带 transform 也切断采样源」一度被当成结论，来源正是上面那个假象，**未能验证**。用户随后在真实客户端 A/B：scale 放在 `.dsq_toolbar` 容器上磨砂全程正常，与规范一致（transform 不形成 backdrop root）。于是入场定稿为 `translate(-50%,-100%) translateY(4px) scale(0.96) → 归位`，无 opacity。
 4. 收窄描边覆写时踩到第二个坑：`--dsw-elevation-stroke-color` 的覆写从 body 挪到三个浮层选择器后**没生效**——自定义属性是在**声明处**展开的，`--dsq-shadow` 留在 body 上时 `var(--dsw-elevation-prominent)` 在 body 就被替换成默认描边那一版并继承下来。把 `--dsq-shadow` 的声明一起挪过去才生效（无头实测：三个浮层 0.04、宿主面板仍 0.16）。
 
-**结论**：opacity 绝不进场；transform 可以；磨砂的视觉验证与开销测量只能在真实客户端做。已并入 internals.md 关键机制 8 与 styles.ts 注释。
+**结论**：opacity 绝不进场；transform 可以；磨砂的视觉验证与开销测量只能在真实客户端做。已并入 [`../internals/platform.md`](../internals/platform.md) 关键机制 8 与 styles.ts 注释。
 
 ## 2026-10-15 · 待发批注持久化：为什么最终不用宿主 client-store
 

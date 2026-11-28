@@ -14,6 +14,8 @@ import { handoffMarkIdOf } from '../state/handoff.ts'
 import type { ParsedAnnotation } from '../protocol/annotation-protocol.ts'
 import { AnnotationSummary, type AnnotationSummaryItem } from '../ui/AnnotationCardView.tsx'
 import { registerMessageQuotes } from './quote-registry.ts'
+import { bindTranscriptQuotePreview } from '../dom/chipPreview.ts'
+import { useConfig } from '../useConfig.ts'
 
 /** View payload a user message's annotation summary is rendered from. */
 export interface SelectQuoteNodeData {
@@ -44,7 +46,9 @@ export function TranscriptQuoteCard({
   running = false,
 }: TranscriptQuoteCardProps): ReactNode {
   ensureToolbarStyles()
-  const stackRef = useRef<HTMLDivElement | null>(null)
+  const { annotationStyle } = useConfig()
+  const nativeQuotes = annotationStyle === 'quote'
+  const stackRef = useRef<HTMLElement | null>(null)
   const quotes = node.data?.quotes ?? []
 
   // Mark the annotated text inside the source messages. The mark id embeds
@@ -80,6 +84,31 @@ export function TranscriptQuoteCard({
     if (!ownerKey) return
     return registerMessageQuotes(ownerKey, quotes)
   }, [quotes])
+
+  useEffect(() => {
+    if (!nativeQuotes || quotes.length === 0) return
+    const flow = stackRef.current?.closest('[data-chat-flow-key]')
+    if (!(flow instanceof HTMLElement)) return
+    const bind = (): void => {
+      const previews = Array.from(flow.querySelectorAll<HTMLElement>('[data-quote-preview]'))
+      const used = new Set<HTMLElement>()
+      for (const [index, quote] of quotes.entries()) {
+        const preview = previews.find((candidate) =>
+          !used.has(candidate) && candidate.querySelector('[data-quote-preview-text]')?.textContent === quote.text,
+        ) ?? previews.find((candidate) =>
+          !used.has(candidate) && (candidate.querySelector('[data-quote-preview-text]')?.textContent ?? '').startsWith(quote.text),
+        )
+        if (preview === undefined) continue
+        used.add(preview)
+        const anchor = preview.parentElement
+        if (anchor instanceof HTMLElement) bindTranscriptQuotePreview(anchor, quote, index + 1)
+      }
+    }
+    bind()
+    const observer = new MutationObserver(bind)
+    observer.observe(flow, { childList: true, subtree: true })
+    return () => observer.disconnect()
+  }, [nativeQuotes, quotes])
 
   const markIdOf = useCallback((index: number): string | undefined => {
     const ownerKey = stackRef.current?.closest('[data-chat-flow-key]')?.getAttribute('data-chat-flow-key')
@@ -121,7 +150,12 @@ export function TranscriptQuoteCard({
         })
         return
       }
-      scrollToAnnotation(index + 1, quote.text, markIdOf(index))
+      scrollToAnnotation(index + 1, quote.text, {
+        markId: markIdOf(index),
+        messageId: quote.messageId,
+        startOffset: quote.startOffset,
+        endOffset: quote.endOffset,
+      })
     },
     [markIdOf, quotes],
   )
@@ -154,9 +188,12 @@ export function TranscriptQuoteCard({
   )
 
   if (quotes.length === 0) return null
+  if (nativeQuotes) {
+    return <span ref={(node) => { stackRef.current = node }} style={{ display: 'contents' }} data-dsq-native-quotes="true" />
+  }
 
   return (
-    <div ref={stackRef} className={styles.tSummary} data-dsq-deco="true">
+    <div ref={(node) => { stackRef.current = node }} className={styles.tSummary} data-dsq-deco="true">
       <AnnotationSummary
         count={quotes.length}
         items={quotes.map((quote, index) => ({

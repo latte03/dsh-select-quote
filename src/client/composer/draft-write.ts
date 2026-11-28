@@ -70,3 +70,13 @@ export function appendDraftText(actions: InputActionsFace, text: string): boolea
   if (span.start !== span.end) return false
   return insert.call(actions, text, span)
 }
+
+/** Insert at the selection's leading edge without replacing selected content. */
+export function insertDraftTextAtSelectionStart(actions: InputActionsFace, text: string): boolean {
+  if (text === '') return true
+  const capture = actions.captureInsertion
+  const insert = actions.insertText
+  if (typeof capture !== 'function' || typeof insert !== 'function') return false
+  const span = capture()
+  return insert.call(actions, text, { start: span.start, end: span.start, draftRev: span.draftRev })
+}

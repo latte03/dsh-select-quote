@@ -32,6 +32,11 @@ body[data-ds-dark-theme] .dsq_annMark {
   padding-top: var(--dsq-quote-pad, 88px) !important;
 }
 
+/* Our annotation preview owns the hover surface for annotated native quotes. */
+body[data-dsq-quote-preview-open] [data-quote-popover] {
+  display: none !important;
+}
+
 /* The Host markdown renderer makes every image block-level (chat images and
    screenshots need that), which turns this project's linked README badges into
    one badge per line. Scope the inline override to exactly these badge URLs;

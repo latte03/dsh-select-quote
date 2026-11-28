@@ -2291,6 +2291,11 @@ function checkConfigWiring(code) {
     'insertQuote',
     'data-dsq-inline-quote',
     'showInlineQuotePreview',
+    'composeInlineAnnotatedMessage',
+    'insertDraftTextAtSelectionStart',
+    'readInlineQuoteDraft',
+    'data-dsq-native-quotes',
+    'bindTranscriptQuotePreview',
   ]) {
     if (!code.includes(token)) {
       problems.push(`the native quote appearance is missing ${token}`)

@@ -3,7 +3,7 @@
  * Display-only decoration — durable message text is never rewritten.
  */
 
-import { ANNOTATION_DIRECTIVE_RE } from '../protocol/annotation-protocol.ts'
+import { ANNOTATION_DIRECTIVE_RE, hasAnnotationDirective } from '../protocol/annotation-protocol.ts'
 import { bindChipPreview, closeChipPreview } from './chipPreview.ts'
 import { t } from '../i18n.ts'
 import { A, cx, styles } from '../styles.ts'
@@ -183,7 +183,7 @@ function decorateTextNode(node: Text): void {
       return
     }
   }
-  if (!value.includes(':dsh-annotation{')) {
+  if (!hasAnnotationDirective(value)) {
     const box = mirrorBoxOf(node)
     if (box !== null) retireMirror(node, box)
     return
@@ -294,7 +294,7 @@ export function decorateAnnotationDirectives(root?: ParentNode): void {
   const hits: Text[] = []
   while (walker.nextNode()) {
     const node = walker.currentNode
-    if (node instanceof Text && node.nodeValue?.includes(':dsh-annotation{')) hits.push(node)
+    if (node instanceof Text && hasAnnotationDirective(node.nodeValue ?? '')) hits.push(node)
   }
   for (const node of hits) decorateTextNode(node)
 }

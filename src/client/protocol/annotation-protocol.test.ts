@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   composeAnnotatedMessage,
+  composeInlineAnnotatedMessage,
   composeQuotedMessage,
+  parseAnnotationDirectiveIndexes,
   readComposedDraft,
   scanAnnotatedMessage,
 } from './annotation-protocol.ts'
@@ -45,6 +47,58 @@ describe('composeQuotedMessage', () => {
     const scan = scanAnnotatedMessage(composeQuotedMessage('q', { text: nasty }))
     expect(scan.annotations[0]?.text).toBe(nasty)
     expect(scan.rest).toBe('q')
+  })
+})
+
+describe('composeInlineAnnotatedMessage', () => {
+  const annotation = {
+    id: 'ann_native_1',
+    text: '体感会稍微凉一些',
+    comment: '未来的几天的天气呢',
+    sources: [{ text: '体感会稍微凉一些' }],
+  }
+
+  it('adds only the protocol block when native quote nodes already carry the text', () => {
+    const composed = composeInlineAnnotatedMessage('', [annotation])
+    const scanned = scanAnnotatedMessage(composed)
+    expect(scanned.annotations[0]?.text).toBe(annotation.text)
+    expect(scanned.rest).toBe('')
+  })
+
+  it('preserves the normalized quote and user-text boundary', () => {
+    const draft = '> 体感会稍微凉一些\n\n穿什么衣服会比较好'
+    const scanned = scanAnnotatedMessage(composeInlineAnnotatedMessage(draft, [annotation]))
+    expect(scanned.annotations[0]?.text).toBe(annotation.text)
+    expect(scanned.rest).toBe(draft)
+    expect(readComposedDraft(composeInlineAnnotatedMessage(draft, [annotation]))?.rest).toBe(draft)
+  })
+
+  it('keeps official and plugin quotes in either interleaved order', () => {
+    const drafts = [
+      '> 偏北风 3~4 级\n\n> 体感会稍微凉一些\n\n问题',
+      '> 体感会稍微凉一些\n\n> 偏北风 3~4 级\n\n问题',
+    ]
+    for (const draft of drafts) {
+      expect(scanAnnotatedMessage(composeInlineAnnotatedMessage(draft, [annotation])).rest).toBe(draft)
+    }
+  })
+
+  it('does not collapse official and plugin quotes with identical text', () => {
+    const draft = '> 体感会稍微凉一些\n\n> 体感会稍微凉一些\n\n问题'
+    expect(scanAnnotatedMessage(composeInlineAnnotatedMessage(draft, [annotation])).rest).toBe(draft)
+  })
+
+  it('leaves multiline quote blocks intact', () => {
+    const multiline = { ...annotation, text: '第一行\n第二行' }
+    const draft = '> 第一行\n> 第二行\n\n正文'
+    expect(scanAnnotatedMessage(composeInlineAnnotatedMessage(draft, [multiline])).rest).toBe(draft)
+  })
+})
+
+describe('annotation directives', () => {
+  it('accepts the canonical spelling and the common missing-d typo', () => {
+    expect(parseAnnotationDirectiveIndexes(':dsh-annotation{index="1"} :sh-annotation{index="2"}'))
+      .toEqual([1, 2])
   })
 })
 

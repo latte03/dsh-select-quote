@@ -725,7 +725,7 @@ export function findAnnotationMark(
 ): HTMLElement | null {
   if (markId) {
     const direct = document.querySelector(`[${MARK_ATTR}="${attrValue(markId)}"]`)
-    if (direct instanceof HTMLElement) return direct
+    return direct instanceof HTMLElement ? direct : null
   }
   const marks = [...document.querySelectorAll(`[${INDEX_ATTR}="${index}"]`)].filter(
     (node): node is HTMLElement => node instanceof HTMLElement,

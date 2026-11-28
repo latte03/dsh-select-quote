@@ -11,12 +11,12 @@ A [DeepSeek Harness](https://deepseek-harness.github.io/deepseek-harness/guide/q
 
 ## Features
 
-- **Selection toolbar**: select text in the conversation or in a Sidebar file preview to get **Open link / Copy / Translate / Annotate / Ask in sidebar**. In the conversation the buttons ride inside the host's own quote pill by default instead of raising a second bar
+- **Selection toolbar**: select text in the conversation or in a Sidebar file preview to get **Open link / Copy / Translate / Annotate / Ask in sidebar**, depending on the selection and settings; file previews do not offer **Ask in sidebar**. In the conversation the buttons ride inside the host's own quote pill by default instead of raising a second bar
 - **File-preview traces**: annotations in PDF, Word (`.docx`, through the host Office preview), plain text, source code and Markdown leave a highlight and ordinal badge on the source. Click to read the comment; reopening the same file restores the trace. Highlights stay on this machine and never rewrite the file
-- **In-place translation**: streams next to the selection; the target follows the UI language by default and the result copies in one click, with per-session cache reuse
-- **Annotate and send**: **Annotate this conversation** is the main button, its chevron sends the passage elsewhere; the source keeps an arrow mark, the target shows "From: <session>", and both sides jump back
+- **In-place translation**: streams next to the selection; the target follows the UI language by default, switching to English when the selection is already in that language, and the result copies in one click, with per-session cache reuse
+- **Annotate and send**: **Annotate this conversation** is the main button, its chevron sends the passage elsewhere; the source keeps an arrow mark and the target shows "From: <session>". The target can jump back to the source passage, and the source arrow can open the target conversation
 - **Marks and summary**: annotated text keeps a tint and an ordinal mark; the card above the composer edits, deletes, or jumps back, and clears on send. A lone annotation shows its quote and comment on the card itself; two or more are counted as "N annotations". Settings can switch to the host's native quote appearance, which inserts each annotation as a separate quote into the composer body; hover or focus still opens view, edit, and delete controls
-- **Send annotations alone**: with annotations pending you can send on an empty composer; the message carries the quotes and no words
+- **Send annotations alone**: with annotations pending you can send on an empty composer, without adding any typed text
 - **Sidebar subagents**: ask about one passage without interrupting the main conversation; pick a separate model, or reuse the same subagent. Creating one leaves a collapsed notice in the main conversation, and the answer stays in the sidebar
 - **Eight UI languages**: 简体中文 / English / 日本語 / Español / Français / Deutsch / Русский / Português
 
@@ -28,7 +28,7 @@ A [DeepSeek Harness](https://deepseek-harness.github.io/deepseek-harness/guide/q
 
 **Settings**: plugin page → `dsh-select-quote`; the settings sit behind five tabs (Entry / Buttons / Translation / Side task / Shortcuts), each row explains itself, and the last tab you opened is remembered. **Annotation appearance** in the Buttons tab switches between the summary card and the host's native quote style. **Keep at least one button on** — with every switch off the toolbar is empty, so the last switch refuses to turn off and says why.
 
-**Shortcuts** are listed in mechanism 15 of [`docs/internals.md`](docs/internals.md) (the in-app Settings → Shortcuts shows the keys actually in effect); **limitations** live in [`docs/limitations.md`](docs/limitations.md); development commands and internal conventions are in `docs/internals.md` too.
+**Shortcuts** are listed in mechanism 15 of [`docs/internals/selection-and-documents.md`](docs/internals/selection-and-documents.md) (the in-app Settings → Shortcuts shows the keys actually in effect); **limitations** live in [`docs/limitations.md`](docs/limitations.md); the entry point for development commands and internal conventions is [`docs/internals.md`](docs/internals.md).
 
 ## License
 

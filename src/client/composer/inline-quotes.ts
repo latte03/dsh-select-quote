@@ -1,3 +1,5 @@
+import { quoteBlockOf } from '../protocol/annotation-protocol.ts'
+
 export interface InlineQuoteActions {
   insertQuote?(text: string): boolean
   captureInsertion?(): { start: number; end: number; draftRev: number }
@@ -10,6 +12,52 @@ const REMOVING_ATTRIBUTE = 'data-dsq-inline-removing'
 
 export function inlineQuoteNodes(card: HTMLElement): HTMLElement[] {
   return Array.from(card.querySelectorAll<HTMLElement>(QUOTE_SELECTOR))
+}
+
+type InlineDraftPart =
+  | { readonly kind: 'text'; readonly text: string }
+  | { readonly kind: 'quote'; readonly text: string }
+
+/**
+ * Read the live Lexical DOM in document order, keeping every quote as its own
+ * block. Unlike the Host's plain draft string, this distinguishes an official
+ * QuoteNode from our tagged one even when their text is identical.
+ */
+export function readInlineQuoteDraft(card: HTMLElement): string | null {
+  const editor = card.querySelector<HTMLElement>('[data-composer-input], [contenteditable="true"]')
+  if (editor === null) return null
+  const parts: InlineDraftPart[] = []
+  let text = ''
+  const flushText = (): void => {
+    const value = text.replace(/\r\n?/gu, '\n').trim()
+    if (value !== '') parts.push({ kind: 'text', text: value })
+    text = ''
+  }
+  const walk = (node: Node): void => {
+    if (node instanceof HTMLElement && node.matches(QUOTE_SELECTOR)) {
+      flushText()
+      parts.push({
+        kind: 'quote',
+        text: node.querySelector('[data-quote-preview-text]')?.textContent ?? '',
+      })
+      return
+    }
+    if (node instanceof Text) {
+      text += node.nodeValue ?? ''
+      return
+    }
+    if (node instanceof HTMLElement && node.tagName === 'BR') {
+      text += '\n'
+      return
+    }
+    const block = node instanceof HTMLElement && node !== editor && /^(P|DIV)$/u.test(node.tagName)
+    if (block) text += '\n'
+    for (const child of node.childNodes) walk(child)
+    if (block) text += '\n'
+  }
+  walk(editor)
+  flushText()
+  return parts.map((part) => part.kind === 'quote' ? quoteBlockOf(part.text) : part.text).join('\n\n')
 }
 
 export function tagInlineQuote(node: HTMLElement, id: string): void {

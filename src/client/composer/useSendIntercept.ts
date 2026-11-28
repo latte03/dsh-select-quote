@@ -1,8 +1,8 @@
 import { useEffect, type MutableRefObject } from 'react'
 import { composerCardOf, isSubmitKey, willSubmit } from '../dom/composer-host.ts'
-import { composeAnnotatedMessage } from '../protocol/annotation-protocol.ts'
+import { composeAnnotatedMessage, composeInlineAnnotatedMessage } from '../protocol/annotation-protocol.ts'
 import { clearAnnotations, getAnnotations } from '../state/annotation-store.ts'
-import { writeDraft, type InputActionsFace } from './draft-write.ts'
+import { writeDraft, insertDraftTextAtSelectionStart, type InputActionsFace } from './draft-write.ts'
 
 export interface SendInterceptDeps {
   readonly itemCount: number
@@ -19,6 +19,10 @@ export interface SendInterceptDeps {
    * half must not treat the block it just wrote as a rewind restore.
    */
   readonly foldingRef?: MutableRefObject<boolean>
+  /** Preserve native QuoteNodes by inserting only the protocol text. */
+  readonly serializeQuotes?: boolean
+  /** Fallback snapshot for hosts without a non-destructive text insertion verb. */
+  readonly readDraft?: () => string
 }
 
 /**
@@ -34,6 +38,8 @@ export function useSendIntercept({
   onSelfWrite,
   onFolded,
   foldingRef,
+  serializeQuotes = false,
+  readDraft,
 }: SendInterceptDeps): void {
   useEffect(() => {
     if (itemCount === 0) return
@@ -43,13 +49,18 @@ export function useSendIntercept({
       if (current.length === 0) return
       if (foldingRef !== undefined) foldingRef.current = true
       onSelfWrite()
-      // In-place rewrite keeps the user's own quote nodes; the folded text is
-      // read by the composer's own submit path immediately after this.
-      writeDraft(
+      // Native mode already has one QuoteNode per annotation. Insert only the
+      // protocol text at the selection's leading edge: replacing the draft here
+      // would delete both our quotes and any official quotes the user interleaved.
+      const inserted = serializeQuotes && insertDraftTextAtSelectionStart(
         actionsRef.current,
-        composeAnnotatedMessage(draftRef.current, current),
-        draftRef.current,
+        composeInlineAnnotatedMessage('', current),
       )
+      if (!inserted) {
+        const draft = serializeQuotes && readDraft !== undefined ? readDraft() : draftRef.current
+        const compose = serializeQuotes ? composeInlineAnnotatedMessage : composeAnnotatedMessage
+        writeDraft(actionsRef.current, compose(draft, current), draftRef.current)
+      }
       // Cross-session records stay (state becomes `sent`) while the target
       // list clears; a plain clear would delete the source's arrow mark.
       clearAnnotations(sessionId, 'sent')
@@ -84,5 +95,5 @@ export function useSendIntercept({
       document.removeEventListener('keydown', onKeyDown, true)
       document.removeEventListener('click', onClick, true)
     }
-  }, [itemCount, draftRef, actionsRef, sessionId, onSelfWrite, onFolded, foldingRef])
+  }, [itemCount, draftRef, actionsRef, sessionId, onSelfWrite, onFolded, foldingRef, serializeQuotes, readDraft])
 }

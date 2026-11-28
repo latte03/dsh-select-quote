@@ -22,11 +22,20 @@ import {
 import { ensureToolbarStyles } from '../../src/client/styles.ts'
 import {
   insertInlineQuote,
+  readInlineQuoteDraft,
   removeInlineQuote,
   removeRestoredQuoteText,
   tagInlineQuote,
   watchInlineQuotes,
 } from '../../src/client/composer/inline-quotes.ts'
+import {
+  bindChipPreview,
+  bindTranscriptQuotePreview,
+  closeChipPreview,
+} from '../../src/client/dom/chipPreview.ts'
+import { quotesOwnerBefore } from '../../src/client/dom/preview-anchors.ts'
+import { scrollToAnnotation } from '../../src/client/dom/scrollToAnnotation.ts'
+import { registerMessageQuotes } from '../../src/client/transcript/quote-registry.ts'
 
 const D = (i: number): string => `:dsh-annotation{index="${i}"}`
 const CHIP = '[data-dsq-ann-directive]'
@@ -245,7 +254,7 @@ function expected(text: string): string {
     .replace(/\*\*([^*]+)\*\*/g, '$1')
     .replace(/`([^`]+)`/g, '$1')
     .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1')
-    .replace(/:dsh-annotation\{index="(\d+)"\}/g, '[[$1]]')
+    .replace(/:d?sh-annotation\{index="(\d+)"\}/g, '[[$1]]')
 }
 
 /** DOM-order reading of a paragraph, chips included as [[N]]. */
@@ -308,7 +317,7 @@ async function inlineGrowth(): Promise<void> {
       const want = expected(text)
       check(`${name} chunk ${i} reading order`, transcript(p()) === want,
         `${JSON.stringify(transcript(p()))} want ${JSON.stringify(want)}`)
-      const wantChips = (text.match(/:dsh-annotation\{/g) ?? []).length
+      const wantChips = (text.match(/:d?sh-annotation\{/g) ?? []).length
       check(`${name} chunk ${i} chip count`, chips().length === wantChips,
         `${chips().length} want ${wantChips}`)
     }
@@ -493,6 +502,154 @@ async function documentOverlay(): Promise<void> {
   fixture.remove()
 }
 
+async function directiveAlias(): Promise<void> {
+  await settle()
+  const raw = ':sh-annotation{index="1"} 后文'
+  render([para(0, [raw])], true)
+  await tick()
+  check('S17 missing-d directive becomes a chip', chips().length === 1, String(chips().length))
+  check('S17 missing-d directive keeps following prose', transcript(p()) === '[[1]] 后文', transcript(p()))
+}
+
+async function previewAnchors(): Promise<void> {
+  const fixture = document.createElement('div')
+  document.body.append(fixture)
+  const flow = (key: string, kind: string, turn: string): HTMLElement => {
+    const item = document.createElement('div')
+    item.setAttribute('data-chat-flow-key', key)
+    item.setAttribute('data-chat-flow-kind', kind)
+    item.setAttribute('data-chat-turn', turn)
+    fixture.append(item)
+    return item
+  }
+  const currentSource = flow('source-current', 'assistant-step', '2')
+  const currentMark = document.createElement('span')
+  currentMark.setAttribute('data-dsq-ann-mark', 'dqsm_user-10_0')
+  currentMark.setAttribute('data-dsq-ann-index', '1')
+  currentMark.textContent = '新原文'
+  currentSource.append(currentMark)
+  const oldSource = flow('source-old', 'assistant-step', '7')
+  const oldMark = document.createElement('span')
+  oldMark.setAttribute('data-dsq-ann-mark', 'dqsm_user-8_0')
+  oldMark.setAttribute('data-dsq-ann-index', '1')
+  oldMark.textContent = '旧原文'
+  oldSource.append(oldMark)
+  const oldUser = flow('user-8', 'user', '8')
+  const oldCard = document.createElement('div')
+  oldCard.className = 'dsq_tSummary'
+  oldUser.append(oldCard)
+  const currentUser = flow('user-10', 'user', '10')
+  const reply = flow('assistant-10', 'assistant-step', '10')
+  const chip = document.createElement('button')
+  chip.textContent = '批注 1'
+  reply.append(chip)
+  const unregisterOld = registerMessageQuotes('user-8', [{ title: '旧', text: '旧原文', comment: '' }])
+  const unregisterCurrent = registerMessageQuotes('user-10', [{ title: '新', text: '新原文', comment: '', messageId: 'source-current' }])
+  check('P1 chip owner comes from the matching Host turn, not the last summary card',
+    quotesOwnerBefore(chip, 1) === 'user-10', String(quotesOwnerBefore(chip, 1)))
+  bindChipPreview(chip, 1)
+  chip.click()
+  await tick()
+  const previewText = document.querySelector('[data-dsq-chip-preview]')?.textContent ?? ''
+  check('P3 chip preview reads the quote from the matching Host turn',
+    previewText.includes('新原文') && !previewText.includes('旧原文'), previewText)
+  document.querySelector<HTMLButtonElement>('[data-dsq-chip-jump]')?.click()
+  await tick()
+  check('P3 chip jump flashes the matching turn mark, not the last same-index mark',
+    document.querySelector('.dsq_annMarkFlash') === currentMark,
+    document.querySelector('.dsq_annMarkFlash')?.getAttribute('data-dsq-ann-mark') ?? 'none')
+  closeChipPreview(false)
+  document.querySelectorAll('.dsq_annMarkFlash').forEach((mark) => mark.classList.remove('dsq_annMarkFlash'))
+  const nativeAnchor = document.createElement('span')
+  currentUser.append(nativeAnchor)
+  bindTranscriptQuotePreview(nativeAnchor, { title: '新', text: '新原文', comment: '' }, 1)
+  nativeAnchor.click()
+  await tick()
+  const nativePreviewText = document.querySelector('[data-dsq-chip-preview]')?.textContent ?? ''
+  check('P4 native quote preview uses its owning user turn, not the last same-index mark',
+    nativePreviewText.includes('新原文') && !nativePreviewText.includes('旧原文'), nativePreviewText)
+  document.querySelector<HTMLButtonElement>('[data-dsq-chip-jump]')?.click()
+  await tick()
+  check('P4 native quote jump flashes the mark owned by that user turn',
+    document.querySelector('.dsq_annMarkFlash') === currentMark,
+    document.querySelector('.dsq_annMarkFlash')?.getAttribute('data-dsq-ann-mark') ?? 'none')
+  closeChipPreview(false)
+  currentMark.style.display = 'none'
+  document.querySelectorAll('.dsq_annMarkFlash').forEach((mark) => mark.classList.remove('dsq_annMarkFlash'))
+  const originalJumpScroll = Element.prototype.scrollIntoView
+  let fallbackKey: string | null = null
+  Element.prototype.scrollIntoView = function (): void {
+    fallbackKey = this.closest('[data-chat-flow-key]')?.getAttribute('data-chat-flow-key') ?? null
+  }
+  try {
+    chip.click()
+    await tick()
+    document.querySelector<HTMLButtonElement>('[data-dsq-chip-jump]')?.click()
+    await tick()
+  } finally {
+    Element.prototype.scrollIntoView = originalJumpScroll
+  }
+  check('P6 hidden mark falls back to the source message before the quote owner',
+    fallbackKey === 'source-current', String(fallbackKey))
+  closeChipPreview(false)
+  unregisterOld()
+  unregisterCurrent()
+  fixture.remove()
+
+  const scrollFixture = document.createElement('div')
+  document.body.append(scrollFixture)
+  const preview = document.createElement('div')
+  preview.setAttribute('data-dsq-chip-preview', '')
+  const previewNode = document.createElement('p')
+  previewNode.textContent = '目标原文'
+  preview.append(previewNode)
+  const source = document.createElement('div')
+  source.setAttribute('data-chat-flow-key', 'source-1')
+  const sourceText = document.createElement('p')
+  sourceText.textContent = '目标原文'
+  source.append(sourceText)
+  const wrongMark = document.createElement('span')
+  wrongMark.setAttribute('data-dsq-ann-index', '1')
+  wrongMark.textContent = '目标原文'
+  source.append(wrongMark)
+  const secondSource = document.createElement('div')
+  secondSource.setAttribute('data-chat-flow-key', 'source-2')
+  const secondSourceText = document.createElement('p')
+  secondSourceText.textContent = '目标原文'
+  secondSource.append(secondSourceText)
+  scrollFixture.append(preview, source, secondSource)
+  const original = Element.prototype.scrollIntoView
+  let scrolledKey: string | null = null
+  Element.prototype.scrollIntoView = function (): void {
+    scrolledKey = this.closest('[data-chat-flow-key]')?.getAttribute('data-chat-flow-key') ?? null
+  }
+  let found = false
+  try {
+    found = scrollToAnnotation(1, '目标原文')
+  } finally {
+    Element.prototype.scrollIntoView = original
+  }
+  check('P2 text fallback never scrolls the open preview card', found && scrolledKey === 'source-1',
+    `found=${found} target=${scrolledKey}`)
+
+  scrolledKey = null
+  Element.prototype.scrollIntoView = function (): void {
+    scrolledKey = this.closest('[data-chat-flow-key]')?.getAttribute('data-chat-flow-key') ?? null
+  }
+  try {
+    found = (scrollToAnnotation as unknown as (
+      index: number,
+      text: string,
+      target: { markId: string; messageId: string; startOffset: number; endOffset: number },
+    ) => boolean)(1, '目标原文', { markId: 'missing', messageId: 'source-2', startOffset: 0, endOffset: 4 })
+  } finally {
+    Element.prototype.scrollIntoView = original
+  }
+  check('P5 explicit source locator disambiguates identical text in different messages',
+    found && scrolledKey === 'source-2', `found=${found} target=${scrolledKey}`)
+  scrollFixture.remove()
+}
+
 async function inlineQuotes(): Promise<void> {
   const card = document.createElement('div')
   card.setAttribute('data-composer-card', '')
@@ -568,6 +725,66 @@ async function inlineQuotes(): Promise<void> {
     },
   }, 'alpha')
   check('Q6 restored Markdown quote text is removed', cleaned && editor.textContent === ' > beta ', JSON.stringify(editor.textContent))
+
+  const historyAnchor = document.createElement('span')
+  const historyPreview = document.createElement('span')
+  historyPreview.setAttribute('data-quote-preview', '')
+  const historyText = document.createElement('span')
+  historyText.setAttribute('data-quote-preview-text', '')
+  historyText.textContent = '历史引文'
+  historyPreview.append(historyText)
+  historyAnchor.append(historyPreview)
+  card.append(historyAnchor)
+  bindTranscriptQuotePreview(historyAnchor, {
+    title: '历史引文',
+    text: '历史引文',
+    comment: '历史评论',
+  }, 1)
+  historyAnchor.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }))
+  await tick()
+  check('Q7 history quote opens the plugin preview',
+    document.querySelector('[data-dsq-chip-preview]')?.textContent?.includes('历史评论') === true)
+  check('Q7 plugin preview suppresses the Host tooltip',
+    document.body.hasAttribute('data-dsq-quote-preview-open'))
+  closeChipPreview(false)
+  check('Q7 closing the plugin preview restores Host tooltips',
+    !document.body.hasAttribute('data-dsq-quote-preview-open'))
+
+  const mixed = document.createElement('div')
+  mixed.setAttribute('data-composer-card', '')
+  const mixedEditor = document.createElement('div')
+  mixedEditor.setAttribute('data-composer-input', '')
+  mixedEditor.contentEditable = 'true'
+  const mixedParagraph = document.createElement('p')
+  mixedParagraph.append(
+    makeQuote('偏北风'),
+    document.createTextNode(' 用户 '),
+    makeQuote('体感会稍微凉一些'),
+    document.createTextNode(' 尾巴'),
+  )
+  mixedEditor.append(mixedParagraph)
+  mixed.append(mixedEditor)
+  document.body.append(mixed)
+  check('Q8 mixed official and plugin quotes keep DOM order',
+    readInlineQuoteDraft(mixed) === '> 偏北风\n\n用户\n\n> 体感会稍微凉一些\n\n尾巴',
+    JSON.stringify(readInlineQuoteDraft(mixed)))
+
+  const duplicateEditor = document.createElement('div')
+  duplicateEditor.setAttribute('data-composer-input', '')
+  duplicateEditor.contentEditable = 'true'
+  const duplicateParagraph = document.createElement('p')
+  duplicateParagraph.append(
+    makeQuote('同文'),
+    document.createTextNode(' '),
+    makeQuote('同文'),
+    document.createTextNode(' 问题'),
+  )
+  duplicateEditor.append(duplicateParagraph)
+  mixed.replaceChildren(duplicateEditor)
+  check('Q9 identical official and plugin quotes stay distinct',
+    readInlineQuoteDraft(mixed) === '> 同文\n\n> 同文\n\n问题',
+    JSON.stringify(readInlineQuoteDraft(mixed)))
+  mixed.remove()
   card.remove()
 }
 
@@ -598,6 +815,8 @@ async function main(): Promise<void> {
     ['recordOrder', recordOrder],
     ['identicalWrite', identicalWrite],
     ['rewriteRecords', rewriteRecords],
+    ['directiveAlias', directiveAlias],
+    ['previewAnchors', previewAnchors],
     ['documentOverlay', documentOverlay],
     ['inlineQuotes', inlineQuotes],
   ] as const) {

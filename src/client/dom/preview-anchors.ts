@@ -21,8 +21,22 @@ export function quotesOwnerOf(mark: HTMLElement | null): string | null {
   return match ? match[1] : null
 }
 
-/** The quote card for the user turn that sent the annotation, before the chip. */
+/** Resolve the quote-owning user turn for a chip/anchor, then fall back to cards. */
 export function quotesOwnerBefore(chip: HTMLElement, index: number): string | null {
+  const flow = chip.closest<HTMLElement>('[data-chat-flow-key]')
+  const turn = flow?.dataset.chatTurn
+  if (turn) {
+    const candidates = [...document.querySelectorAll<HTMLElement>(
+      '[data-chat-flow-key][data-chat-flow-kind="user"]',
+    )].filter((item) => {
+      if (item.dataset.chatTurn !== turn) return false
+      const key = item.dataset.chatFlowKey
+      if (!key || !messageQuotes(key)?.[index - 1]) return false
+      return item === flow || (item.compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+    })
+    const owner = candidates[candidates.length - 1]?.dataset.chatFlowKey
+    if (owner) return owner
+  }
   const cards = [...document.querySelectorAll<HTMLElement>('.dsq_tSummary')]
   for (let i = cards.length - 1; i >= 0; i -= 1) {
     const card = cards[i]

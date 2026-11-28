@@ -7,7 +7,7 @@ scope: dsh-select-quote 0.4+
 
 # 将批注放入其他会话
 
-本文是功能设计，不是现存机制说明。实现完成后，其中稳定下来的协议、槽位与排错条目应并入 [`docs/internals.md`](../internals.md)，本文只保留设计决策与边界。
+本文是功能设计，不是现存机制说明。实现完成后，其中稳定下来的协议、槽位与排错条目应并入 [`docs/internals.md`](../internals.md) 索引的对应主题文档，本文只保留设计决策与边界。
 
 ## 1. 结论
 
@@ -45,9 +45,9 @@ scope: dsh-select-quote 0.4+
 | 侧栏目标会话标记 | 不做 |
 | outbound 保留 | `state=pending` 时与目标 pending 共用 20 会话 / 7 天自动淘汰，两边一起清除；目标发送后 `state=sent` 才永久保留 |
 
-## 3. 宿主能力（已核实）
+## 3. 宿主能力（设计时已核实）
 
-本机桌面端随包版本为 0.2.1-rc.5。插件 `engines` 允许 `>=0.2.1-rc.2`，实现时应做特性检测，缺少服务时隐藏入口，而不是让插件启动失败。
+设计时（2026-11-04）本机桌面端随包版本为 0.2.1-rc.5，当时插件 `engines` 允许 `>=0.2.1-rc.2`；当前版本要求以 [`package.json`](../../package.json) 为准（`>=0.2.2-rc.1 <0.3.0-0`）。实现按特性检测处理，缺少服务时隐藏入口，而不是让插件启动失败。
 
 | 能力 | 结论 |
 |---|---|
@@ -218,7 +218,7 @@ scope: dsh-select-quote 0.4+
 - 箭头 mark：`role="button"`，`aria-label` 例如「批注，已放入 <目标会话>，按 Enter 查看」；Enter/Space 打开预览。
 - 预览按钮：`编辑`、`前往`、`删除` 都是图标按钮，必须带可读名称；删除用内联两步（第一次点击变「图标 + 确认移除」），不弹新浮层。
 - 触屏：44px 行高/按钮；`visualViewport` 处理软键盘；输入框 16px 防 iOS 聚焦缩放。
-- 所有新浮层沿用现有规范：磨砂底色画在负 z 的 `::before`，入场动画只动 transform，不带 opacity；`prefers-reduced-motion` 下关闭过渡。
+- 所有新浮层沿用现有规范：普通磨砂浮层的底色画在负 z 的 `::before`，卡片入场只动 transform、不动 opacity（正文层可单独淡入）；宿主 pill 是例外，材质直接画在元素本身。`prefers-reduced-motion` 下关闭过渡。
 
 ## 5. 数据模型
 
@@ -296,7 +296,7 @@ interface AnnotationPayload {
 
 ### 5.4 去重与 id
 
-- 目标 `saveAnnotation` 现在只按 `text + comment` 去重；跨会话条目必须把 `origin.sessionId` 纳入去重键，否则同一段文字发往两个目标会错误复用。
+- 设计时的目标 `saveAnnotation` 只按 `text + comment` 去重；跨会话条目必须把 `origin.sessionId` 纳入去重键，否则同一段文字发往两个目标会错误复用。
 - 源 outbound 按 `text + destination.sessionId` 去重；重复「放入」同一目标不要叠加第二条记录。
 - `selectionKey`：由 `text + source.messageId + startOffset + endOffset` 生成稳定键；没有定位时退化为 `text`。同一 `selectionKey` 的多条 outbound 合并为一个箭头 mark。
 - 同一选区发往多个目标：允许多条 outbound（每条一个目标），`selectionKey` 相同；mark job 按 `selectionKey` 分组，只画一个箭头；预览按目标分行。
@@ -417,7 +417,7 @@ source 放入（一个目标一条 outbound，同一选区共享 selectionKey）
 ### 必须处理
 
 1. **outbound 与 pending 分开**。否则 `clearAnnotations()` 会清掉 outbound，U+200B 也会误加。
-2. **目标会话不给跨会话条目画正文 mark**。`TranscriptQuoteCard` 现在无条件 `upsertAnnotationJobs`；跨会话条目必须跳过，只保留摘要卡和 chip registry，否则会在目标会话里按文本乱标。
+2. **目标会话不给跨会话条目画正文 mark**。设计时的 `TranscriptQuoteCard` 会无条件 `upsertAnnotationJobs`；实现必须跳过跨会话条目，只保留摘要卡和 chip registry，否则会在目标会话里按文本乱标。
 3. **发送拦截的“最后一个 button”假设**。新增控件必须留在发送按钮之前，不能成为 composer 卡片内最后一个 button。
 4. **发送与删除要分开**。目标发送时保留源 outbound 并标 `sent`；目标删除/清空时才删除源 outbound。两者不能共用同一个 `clearAnnotations()` 语义。
 5. **取消放入的跨会话删除**。内联两步确认；只删当前目标，不误删同一 `selectionKey` 的其他目标；目标条目已不存在时只清理源记录并提示。
@@ -449,17 +449,17 @@ source 放入（一个目标一条 outbound，同一选区共享 selectionKey）
 | 区域 | 文件 |
 |---|---|
 | 动作清单/工具条 | `src/client/selection/actions.ts`、`SelectionToolbar.tsx`、`ToolbarView.tsx`、`SelectionMenu.tsx` |
-| 目标选择器 | 新增 `src/client/selection/SessionTargetPicker.tsx`、`src/client/selection/session-targets.ts`（纯逻辑） |
-| 会话/工作区读取 | `src/client/context.d.ts` 扩展 `sessions.create`、`sessions.list` 字段、`workspaces.list`、`uiWorkspace.openSession` |
+| 目标选择器 | `src/client/selection/SessionTargetPicker.tsx`、`src/client/selection/session-targets.ts`（纯逻辑） |
+| 会话/工作区读取 | `src/client/context.d.ts` 补充服务类型；`src/client/index.tsx` 用 `ctx.inject` 等待并发布 `runtime.handoffHost` |
 | 批注 store | `src/client/state/annotation-store.ts` 增加 outbound、跨会话写入、同步 API |
 | 持久化 | `src/client/state/annotation-persistence.ts` 升 `v: 2`、`outbound`、保留策略 |
 | 协议 | `src/client/protocol/annotation-protocol.ts` 的 compose/scan/restore |
 | mark | `src/client/dom/annotate-text.ts`、`badge-layout.ts`、`styles.ts` 的箭头变体 |
-| 预览/摘要 | `chipPreview.ts`、`ui/AnnotationCardView.tsx`、`transcript/TranscriptQuoteCard.tsx`、`UserMessageDisplay.tsx` |
-| 导航 | `runtime.ts` 或新增 `selection/navigation.ts`；`uiWorkspace.openSession` 的失败处理 |
+| 预览/摘要 | `chipPreview.ts`、`ui/AnnotationCardView.tsx`、`transcript/TranscriptQuoteCard.tsx`、`transcript/UserBeforeCard.tsx` |
+| 导航 | `src/client/selection/navigation.ts`；`uiWorkspace.openSession` 的失败处理与 8 秒定位重试 |
 | 文案/图标 | `src/client/i18n.ts`、`locale/*.json`、`src/client/ui/icons.tsx` |
-| 包声明 | `package.json` 的 `dsh.client.inject` 增加 workspace 相关包（配合特性检测） |
-| 测试/文档 | `*.test.ts`、`scripts/verify-bundle.mjs`、`docs/internals.md`、`README.md`、`AGENTS.md` |
+| 包声明 | 不新增 `dsh.client.inject`；`src/client/index.tsx` 用 `ctx.inject(['sessions', 'workspaces', 'uiWorkspace'])` 等待可选服务 |
+| 测试/文档 | `*.test.ts`、`scripts/verify-bundle.mjs`、`docs/internals/`、`README.md`、`AGENTS.md` |
 
 ## 11. 测试计划
 
@@ -512,7 +512,7 @@ source 放入（一个目标一条 outbound，同一选区共享 selectionKey）
 - 未发送 handoff 与本地 pending 一样按 20/7 成对淘汰；目标发送后的 outbound 永久保留。
 - 同一处选区多目标合并为一个箭头 mark，预览按目标分行。
 - 目标 pending “来自” + 编辑/删除/清空/发送/撤回同步。
-- 目标历史卡“来自” + 跳回源（只保证已加载历史）。
+- 目标历史卡“来自” + 跳回源（等待最多 8 秒加载，超时提示）。
 - 归档目标/源：toast + 跳转禁用 + tooltip；不自动取消归档。
 - 不做目标消息精确滚动、不做撤销、不做侧栏标记。
 
