@@ -30,6 +30,9 @@ export type SideTaskMode = 'separate' | 'reuse'
  */
 export type CountAnimation = 'none' | 'subtle' | 'dots'
 
+/** Composer annotation appearance: the summary card or independent native quotes. */
+export type AnnotationStyle = 'card' | 'quote'
+
 import { isTranslateTarget, type TranslateTarget } from './translate.ts'
 
 /** Translation target: `auto` follows the UI language per selection. */
@@ -67,6 +70,7 @@ export interface SelectQuoteConfig {
   showButtonText: boolean
   /** Count-tile motion on the annotation card; dots is the easter-egg level. */
   countAnimation: CountAnimation
+  annotationStyle: AnnotationStyle
   sideTaskMode: SideTaskMode
   translateTarget: TranslateTarget
   /** Hide the translate entry when the selection already is the target language. */
@@ -92,6 +96,7 @@ export const DEFAULT_CONFIG: Readonly<SelectQuoteConfig> = Object.freeze({
   showAnnotate: true,
   showButtonText: true,
   countAnimation: 'subtle',
+  annotationStyle: 'card',
   sideTaskMode: 'separate',
   translateTarget: 'auto',
   translateHideSameLanguage: false,
@@ -115,6 +120,8 @@ const COUNT_ANIMATIONS: ReadonlySet<string> = new Set<CountAnimation>([
   'subtle',
   'dots',
 ])
+
+const ANNOTATION_STYLES: ReadonlySet<string> = new Set<AnnotationStyle>(['card', 'quote'])
 
 /** The four per-button switches the settings page shows. */
 export type ButtonSwitch = 'showCopy' | 'showTranslate' | 'showAskInSide' | 'showAnnotate'
@@ -190,6 +197,9 @@ export function normalizeConfig(value: unknown): SelectQuoteConfig {
     countAnimation: COUNT_ANIMATIONS.has(record.countAnimation as string)
       ? (record.countAnimation as CountAnimation)
       : DEFAULT_CONFIG.countAnimation,
+    annotationStyle: ANNOTATION_STYLES.has(record.annotationStyle as string)
+      ? (record.annotationStyle as AnnotationStyle)
+      : DEFAULT_CONFIG.annotationStyle,
     sideTaskMode: SIDE_TASK_MODES.has(record.sideTaskMode as string)
       ? (record.sideTaskMode as SideTaskMode)
       : DEFAULT_CONFIG.sideTaskMode,

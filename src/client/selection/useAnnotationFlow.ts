@@ -37,19 +37,27 @@ export function useAnnotationFlow(input: AnnotationFlowInput) {
 
   /** Save the current selection without a comment; returns the store id. */
   const saveSelection = useCallback((snapshot: SelectionSnapshot): string => {
+    const source = snapshot.source
+    const document = snapshot.document
     return saveAnnotation(undefined, {
       text: snapshot.text,
-      sources: snapshot.source
-        ? [
-            {
-              text: snapshot.text,
-              messageId: snapshot.source.messageId,
-              messageKind: snapshot.source.messageKind,
-              startOffset: snapshot.source.startOffset,
-              endOffset: snapshot.source.endOffset,
-            },
-          ]
-        : undefined,
+      sources:
+        source !== undefined || document !== undefined
+          ? [
+              {
+                text: snapshot.text,
+                ...(source
+                  ? {
+                      messageId: source.messageId,
+                      messageKind: source.messageKind,
+                      startOffset: source.startOffset,
+                      endOffset: source.endOffset,
+                    }
+                  : {}),
+                ...(document ? { document } : {}),
+              },
+            ]
+          : undefined,
     }).id
   }, [])
 

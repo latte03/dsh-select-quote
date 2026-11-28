@@ -10,7 +10,7 @@ import {
 import { composerCardOf } from '../dom/composer-host.ts'
 import { scrollToAnnotation } from '../dom/scrollToAnnotation.ts'
 import { t } from '../i18n.ts'
-import { isSessionArchived, openSourceAndLocate, sessionTitleOf } from '../selection/navigation.ts'
+import { isSessionArchived, openDocumentSource, openSourceAndLocate, sessionTitleOf } from '../selection/navigation.ts'
 import { showToast } from '../ui/toast.ts'
 import {
   annotationTitle,
@@ -24,6 +24,7 @@ import {
   type SelectionAnnotation,
 } from '../state/annotation-store.ts'
 import { ensureToolbarStyles, A, cx, styles } from '../styles.ts'
+import { useConfig } from '../useConfig.ts'
 import { handoffMarkIdOf } from '../state/handoff.ts'
 import {
   ANNOTATIONS_BLOCK_OPEN,
@@ -33,6 +34,7 @@ import { AnnotationSummary, type AnnotationSummaryItem } from '../ui/AnnotationC
 import { reconcileDraftMarker } from './useDraftMarker.ts'
 import { writeDraft, type InputActionsFace } from './draft-write.ts'
 import { useSendIntercept } from './useSendIntercept.ts'
+import { useInlineQuotes } from './useInlineQuotes.ts'
 
 export interface AnnotationPanelProps {
   useInput: <T>(selector: (state: { draft: string; draftRev: number }) => T) => T
@@ -81,6 +83,7 @@ export function AnnotationPanel({
   sessionId,
 }: AnnotationPanelProps): ReactNode {
   const draft = useInput((state) => state.draft)
+  const { annotationStyle } = useConfig()
   const [items, setItems] =   useState<readonly SelectionAnnotation[]>(EMPTY)
   const stackRef = useRef<HTMLDivElement | null>(null)
   const draftRef = useRef(draft)
@@ -128,26 +131,6 @@ export function AnnotationPanel({
     sync()
     return subscribeAnnotations(sync)
   }, [sync, sessionId])
-
-  // Reserve draft height under the absolute summary (1/5-width card).
-  useEffect(() => {
-    const element = stackRef.current
-    if (!element) return
-    const card = composerCardOf(element)
-    if (!card) return
-    const apply = (): void => {
-      card.style.setProperty('--dsq-quote-pad', `${element.offsetHeight + 16}px`)
-    }
-    card.classList.add(styles.cardPad)
-    apply()
-    const observer = new ResizeObserver(apply)
-    observer.observe(element)
-    return () => {
-      observer.disconnect()
-      card.classList.remove(styles.cardPad)
-      card.style.removeProperty('--dsq-quote-pad')
-    }
-  }, [items])
 
   useSendIntercept({
     itemCount: items.length,
@@ -204,6 +187,41 @@ export function AnnotationPanel({
     if (next !== null && next !== draft) setDraft(next)
   }, [draft, items.length, setDraft, composing])
 
+  const onInlineRemove = useCallback((id: string) => {
+    removeAnnotation(sessionId, id)
+    sync()
+  }, [sessionId, sync])
+
+  const inline = useInlineQuotes({
+    rootRef: stackRef,
+    items,
+    style: annotationStyle,
+    actions: inputActions,
+    ...(sessionId === undefined ? {} : { sessionId }),
+    onRemove: onInlineRemove,
+  })
+
+  // Reserve draft height under the absolute summary (1/5-width card).
+  useEffect(() => {
+    if (inline.active) return
+    const element = stackRef.current
+    if (!element) return
+    const card = composerCardOf(element)
+    if (!card) return
+    const apply = (): void => {
+      card.style.setProperty('--dsq-quote-pad', `${element.offsetHeight + 16}px`)
+    }
+    card.classList.add(styles.cardPad)
+    apply()
+    const observer = new ResizeObserver(apply)
+    observer.observe(element)
+    return () => {
+      observer.disconnect()
+      card.classList.remove(styles.cardPad)
+      card.style.removeProperty('--dsq-quote-pad')
+    }
+  }, [items, inline.active])
+
   const onRemoveAll = useCallback(() => {
     clearAnnotations(sessionId, 'discarded')
     setItems(EMPTY)
@@ -214,6 +232,10 @@ export function AnnotationPanel({
   }, [])
 
   const onItemSelect = useCallback((index: number, item: AnnotationSummaryItem) => {
+    if (item.document) {
+      openDocumentSource(item.document)
+      return
+    }
     scrollToAnnotation(index + 1, item.text, item.id)
   }, [])
 
@@ -260,27 +282,35 @@ export function AnnotationPanel({
   }, [])
 
   if (!sessionId || items.length === 0) return null
+  if (inline.active) return <div ref={stackRef} hidden />
 
   return (
-    <div ref={stackRef} className={cx(A.col, styles.cardStack)}>
+    <div
+      ref={stackRef}
+      className={cx(A.col, styles.cardStack)}
+    >
       <AnnotationSummary
         count={items.length}
-        items={items.map((item) => ({
-          id: item.id,
-          title: annotationTitle(item),
-          text: item.text,
-          comment: item.comment,
-          ...(item.origin
-            ? {
-                origin: {
-                  sessionId: item.origin.sessionId,
-                  title: sessionTitleOf(item.origin.sessionId, item.origin.title),
-                  archived: isSessionArchived(item.origin.sessionId),
-                  ...(item.origin.handoffId ? { handoffId: item.origin.handoffId } : {}),
-                },
-              }
-            : {}),
-        }))}
+        items={items.map((item) => {
+          const document = item.sources.find((source) => source.document !== undefined)?.document
+          return {
+            id: item.id,
+            title: annotationTitle(item),
+            text: item.text,
+            comment: item.comment,
+            ...(document ? { document } : {}),
+            ...(item.origin
+              ? {
+                  origin: {
+                    sessionId: item.origin.sessionId,
+                    title: sessionTitleOf(item.origin.sessionId, item.origin.title),
+                    archived: isSessionArchived(item.origin.sessionId),
+                    ...(item.origin.handoffId ? { handoffId: item.origin.handoffId } : {}),
+                  },
+                }
+              : {}),
+          }
+        })}
         onRemoveAll={onRemoveAll}
         onItemSelect={onItemSelect}
         onItemRemove={onItemRemove}

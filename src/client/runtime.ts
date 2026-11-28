@@ -43,6 +43,10 @@ export interface HandoffHost {
   createSession(request: { workspaceId?: string; cwd?: string }): Promise<string>
 }
 
+export interface SidebarRightApi {
+  openResource(address: string, options: { kind: string }): void
+}
+
 const handoffHostListeners = new Set<() => void>()
 
 export function setHandoffHost(host: HandoffHost | undefined): void {
@@ -60,6 +64,7 @@ export function subscribeHandoffHost(listener: () => void): () => void {
 export const runtime: {
   sessionId?: string
   handoffHost?: HandoffHost
+  sidebarRight?: SidebarRightApi
   selection?: SelectionBridge
   /**
    * Opens a fork-backed side task for one latched selection and question.

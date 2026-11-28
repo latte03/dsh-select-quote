@@ -1,6 +1,8 @@
 /** Selection snapshot used by the floating toolbar. */
 import { getConfig, type ToolbarPlacement } from '../config.ts'
+import type { DocumentSource } from '../protocol/annotation-protocol.ts'
 import { floatingLayerFor, type FloatingLayer } from './floating-layer.ts'
+import { readDocumentSource } from './document-locator.ts'
 import { rangeOffsetsInFlowItem, type MessageLocator } from './message-text.ts'
 import { selectionSurfaceOf, type SelectionSurface } from './selection-surface.ts'
 
@@ -23,6 +25,8 @@ export interface SelectionSnapshot {
   readonly layer: FloatingLayer
   /** Where the selection lives in the transcript, when it resolves. */
   readonly source?: MessageLocator
+  /** File preview locator for Sidebar PDF, Office, text, Markdown and code selections. */
+  readonly document?: DocumentSource
   /** href of the anchor the selection sits in, when it sits in one. */
   readonly anchorHref?: string
 }
@@ -205,6 +209,7 @@ export function readSelectionSnapshot(toolbarRoot?: HTMLElement | null): Selecti
   const union = range.getBoundingClientRect()
   const selectionBottom = layer.toContent(0, union.height > 0 ? union.bottom : rect.bottom).top
   const source = rangeOffsetsInFlowItem(range)
+  const documentSource = surface === 'sidebarFile' ? readDocumentSource(range, text) : undefined
   // A selection over a link's wording is still "a link" as far as the user is
   // concerned, so carry the anchor's href for the open action.
   const anchorElement = anchorNode instanceof Element ? anchorNode : anchorNode.parentElement
@@ -218,6 +223,7 @@ export function readSelectionSnapshot(toolbarRoot?: HTMLElement | null): Selecti
     selectionBottom,
     layer,
     ...(source ? { source } : {}),
+    ...(documentSource ? { document: documentSource } : {}),
     ...(anchorHref ? { anchorHref } : {}),
   }
 }

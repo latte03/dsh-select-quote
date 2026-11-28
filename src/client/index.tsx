@@ -18,6 +18,7 @@ import {
   watchAnnotationMarks,
 } from './dom/annotate-text.ts'
 import { bindAnnotationMarkPreview } from './dom/chipPreview.ts'
+import { watchDocumentAnnotations } from './dom/document-overlay.ts'
 import { watchSubmissionEcho } from './dom/stripSubmissionEcho.ts'
 import { composeQuotedMessage, previewTitle } from './protocol/annotation-protocol.ts'
 import {
@@ -32,9 +33,10 @@ import {
 import pluginRemote from './remote.ts'
 import type { TranslateStreamEvent } from '../shared/plugin-remote.ts'
 import { ensureToolbarStyles } from './styles.ts'
+import { disposeToast } from './ui/toast.ts'
 import type { SelectionSnapshot } from './dom/selection.ts'
 import type { ModelChoice, ModelGroup } from './model/types.ts'
-import { runtime, setHandoffHost } from './runtime.ts'
+import { runtime, setHandoffHost, type SidebarRightApi } from './runtime.ts'
 import {
   MAX_TRANSLATE_CHARS,
   resolveTranslatePrompt,
@@ -53,6 +55,12 @@ import {
 } from './state/annotation-store.ts'
 import { createAnnotationPersistence } from './state/annotation-storage.ts'
 import { sessionIdOfKey } from './state/annotation-persistence.ts'
+import { createDocumentAnnotationPersistence } from './state/document-storage.ts'
+import { DOCUMENT_ANNOTATION_KEY } from './state/document-persistence.ts'
+import {
+  reloadDocumentAnnotations,
+  setDocumentPersistence,
+} from './state/document-store.ts'
 
 /**
  * Browser half of dsh-select-quote.
@@ -108,11 +116,6 @@ interface TranslateRemoteApi {
   ): AsyncIterable<unknown>
 }
 
-/** The right sidebar's resource entry point. */
-interface SidebarRightApi {
-  openResource(address: string, options: { kind: string }): void
-}
-
 /** The Host-generation model catalog, not tied to one session. */
 interface SessionCatalogApi {
   modelCatalog(): Promise<
@@ -136,6 +139,15 @@ interface SessionCatalogApi {
 
 export function apply(ctx: Context): void {
   ensureToolbarStyles()
+  // The toast host parks a React root on `document.body`, which outlives this
+  // module. Drop it on disposal so a hot reload cannot leave a dead copy's node
+  // (and its open root) behind.
+  ctx.effect(
+    () => () => {
+      disposeToast()
+    },
+    'dsh-select-quote: toast host',
+  )
   try {
     applyBody(ctx)
   } catch (error) {
@@ -182,6 +194,33 @@ function registerHistoryCard(ctx: Context): void {
 function applyBody(ctx: Context): void {
   registerHistoryCard(ctx)
 
+  ctx.inject(['sidebarRight'], (scope) => {
+    const sidebar = scope.get('sidebarRight') as SidebarRightApi | undefined
+    if (sidebar === undefined) return
+    runtime.sidebarRight = sidebar
+    return () => {
+      if (runtime.sidebarRight === sidebar) delete runtime.sidebarRight
+    }
+  })
+
+  // File-preview highlights are independent of transcript marks: the host owns
+  // the PDF/Office text layer, so the plugin paints a non-selectable overlay and
+  // rebuilds it when lazy pages, zoom or the local ledger change.
+  ctx.effect(() => watchDocumentAnnotations(), 'dsh-select-quote: document annotations')
+
+  ctx.effect(() => {
+    const port = createDocumentAnnotationPersistence()
+    setDocumentPersistence(port)
+    const onStorage = (event: StorageEvent): void => {
+      if (event.storageArea !== null && event.storageArea !== window.localStorage) return
+      if (event.key === null || event.key === DOCUMENT_ANNOTATION_KEY) reloadDocumentAnnotations()
+    }
+    window.addEventListener('storage', onStorage)
+    return () => {
+      window.removeEventListener('storage', onStorage)
+      setDocumentPersistence(null)
+    }
+  }, 'dsh-select-quote: document annotation persistence')
 
   // Dictionary registrations are owned effects; the fallback chain must end at
   // `en`, and both shipped host locales are required in one typed call.

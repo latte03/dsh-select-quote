@@ -335,28 +335,6 @@ export const HANDOFF_CSS = `
   cursor: default;
 }
 
-/* Body-level transient notice (archived target, handoff success). */
-.dsq_toast {
-  position: fixed;
-  left: 50%;
-  bottom: calc(24px + env(safe-area-inset-bottom, 0px));
-  z-index: 1100;
-  max-width: min(420px, calc(100vw - 24px));
-  padding: 8px 12px;
-  border-radius: 10px;
-  transform: translateX(-50%);
-  /* The host's layer-3 / inverted-label pair resolves to white on white in
-     the light theme. Derive both from the primary label instead: dark pill in
-     light mode, light pill in dark mode, always readable. */
-  background: color-mix(in srgb, var(--dsq-label) 90%, transparent);
-  color: var(--dsq-bg-raised);
-  font-size: 12.5px;
-  line-height: 1.45;
-  box-shadow: 0 6px 20px color-mix(in srgb, var(--dsq-label) 22%, transparent);
-  animation: dsq-toast-in 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
-  pointer-events: none;
-}
-
 .dsq_annMarkFlash {
   animation: dsq-ann-flash 1.4s ease-out;
 }

@@ -4,6 +4,7 @@ import { scrollToAnnotation } from '../dom/scrollToAnnotation.ts'
 import { t } from '../i18n.ts'
 import {
   isSessionArchived,
+  openDocumentSource,
   openSourceAndLocate,
   sessionTitleOf,
 } from '../selection/navigation.ts'
@@ -58,7 +59,7 @@ export function TranscriptQuoteCard({
     upsertAnnotationJobs(
       quotes
         .map((quote, index) => ({ quote, index }))
-        .filter(({ quote }) => quote.origin === undefined)
+        .filter(({ quote }) => quote.origin === undefined && quote.document === undefined)
         .map(({ quote, index }) => ({
           markId: ownerKey ? `dqsm_${ownerKey}_${index}` : `dqsm_q${index}`,
           messageId: quote.messageId ?? '',
@@ -89,6 +90,10 @@ export function TranscriptQuoteCard({
     (index: number, _item: AnnotationSummaryItem) => {
       const quote = quotes[index]
       if (quote === undefined) return
+      if (quote.document) {
+        openDocumentSource(quote.document)
+        return
+      }
       if (quote.origin) {
         const live = sessionTitleOf(quote.origin.sessionId, quote.origin.title)
         if (isSessionArchived(quote.origin.sessionId)) {
@@ -159,6 +164,7 @@ export function TranscriptQuoteCard({
           title: quote.title,
           text: quote.text,
           ...(quote.comment ? { comment: quote.comment } : {}),
+          ...(quote.document ? { document: quote.document } : {}),
           ...(quote.origin
             ? {
                 origin: {

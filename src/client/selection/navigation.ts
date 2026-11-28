@@ -9,11 +9,12 @@
  */
 
 import { findMark, flashAnnotationMark } from '../dom/annotate-text.ts'
+import { scrollToDocumentAnnotation } from '../dom/document-overlay.ts'
 import { t } from '../i18n.ts'
 import { runtime } from '../runtime.ts'
 import { showToast } from '../ui/toast.ts'
 import { handoffMarkId, selectionKeyOf } from '../state/handoff.ts'
-import type { AnnotationSource } from '../protocol/annotation-protocol.ts'
+import type { AnnotationSource, DocumentSource } from '../protocol/annotation-protocol.ts'
 import type {
   SessionListSnapshot,
   WorkspaceListSnapshot,
@@ -117,5 +118,32 @@ export function openSourceAndLocate(input: {
   }
   // First attempt on the next frame: openSession may have already swapped the
   // view, and the source transcript can render before this call returns.
+  window.setTimeout(tick, 0)
+}
+
+/** Open a Sidebar file preview and scroll its restored highlight into view. */
+export function openDocumentSource(source: DocumentSource): void {
+  const sidebar = runtime.sidebarRight
+  if (sidebar === undefined) {
+    showToast(t('file.openUnavailable'))
+    return
+  }
+  try {
+    sidebar.openResource(source.address, { kind: 'text' })
+  } catch (error) {
+    console.error('dsh-select-quote: could not open the document preview', error)
+    showToast(t('file.openFailed'))
+    return
+  }
+  if (typeof document === 'undefined') return
+  const startedAt = Date.now()
+  const tick = (): void => {
+    if (scrollToDocumentAnnotation(source)) return
+    if (Date.now() - startedAt >= LOCATE_TIMEOUT_MS) {
+      showToast(t('file.locateMissing'))
+      return
+    }
+    window.setTimeout(tick, LOCATE_INTERVAL_MS)
+  }
   window.setTimeout(tick, 0)
 }

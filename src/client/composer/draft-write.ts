@@ -22,6 +22,8 @@
 /** The slice of the host's `inputActions` this plugin writes through. */
 export interface InputActionsFace {
   setDraft(text: string): void
+  /** dsh 0.2.2+; inserts an atomic Host quote node. */
+  insertQuote?(text: string): boolean
   /** dsh 0.2.2+; absent on older hosts. */
   captureInsertion?(): { start: number; end: number; draftRev: number }
   /** dsh 0.2.2+; absent on older hosts. */

@@ -31,6 +31,7 @@ describe('normalizeConfig', () => {
       showAnnotate: true,
       showButtonText: true,
       countAnimation: 'subtle',
+      annotationStyle: 'card',
       sideTaskMode: 'separate',
       translateTarget: 'auto',
       translateHideSameLanguage: false,
@@ -49,6 +50,7 @@ describe('normalizeConfig', () => {
       showAnnotate: true,
       showButtonText: true,
       countAnimation: 'subtle',
+      annotationStyle: 'card',
       sideTaskMode: 'separate',
       translateTarget: 'auto',
       translateHideSameLanguage: false,
@@ -56,6 +58,15 @@ describe('normalizeConfig', () => {
       translateModel: '',
       translatePrompt: '',
     })
+  })
+
+  it('defaults to cards and accepts only the two annotation styles', () => {
+    expect(DEFAULT_CONFIG.annotationStyle).toBe('card')
+    expect(normalizeConfig(undefined).annotationStyle).toBe('card')
+    expect(normalizeConfig({ annotationStyle: 'card' }).annotationStyle).toBe('card')
+    expect(normalizeConfig({ annotationStyle: 'quote' }).annotationStyle).toBe('quote')
+    expect(normalizeConfig({ annotationStyle: 'native' }).annotationStyle).toBe('card')
+    expect(normalizeConfig({ annotationStyle: null }).annotationStyle).toBe('card')
   })
 
   it('accepts both side-task modes and rejects unknown ones', () => {
@@ -204,6 +215,7 @@ describe('publishConfig', () => {
     showAnnotate: false,
     showButtonText: false,
     countAnimation: 'dots',
+    annotationStyle: 'quote',
     sideTaskMode: 'reuse',
     translateTarget: 'ja',
     translateHideSameLanguage: true,

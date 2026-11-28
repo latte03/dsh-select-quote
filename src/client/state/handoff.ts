@@ -11,6 +11,7 @@
  */
 
 import type { AnnotationOrigin, AnnotationSource } from '../protocol/annotation-protocol.ts'
+import { documentKeyOf } from './document-store.ts'
 
 export type HandoffState = 'pending' | 'sent'
 
@@ -66,11 +67,13 @@ export function selectionKeyOf(text: string, source?: AnnotationSource): string 
   const locator =
     source === undefined
       ? ''
-      : [
-          source.messageId ?? '',
-          source.startOffset === undefined ? '' : String(source.startOffset),
-          source.endOffset === undefined ? '' : String(source.endOffset),
-        ].join(':')
+      : source.document !== undefined
+        ? `document:${documentKeyOf(source.document)}`
+        : [
+            source.messageId ?? '',
+            source.startOffset === undefined ? '' : String(source.startOffset),
+            source.endOffset === undefined ? '' : String(source.endOffset),
+          ].join(':')
   return `${text}\u0000${locator}`
 }
 

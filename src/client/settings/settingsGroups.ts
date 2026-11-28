@@ -44,6 +44,7 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
       'showAskInSide',
       'showButtonText',
       'countAnimation',
+      'annotationStyle',
     ],
   },
   {

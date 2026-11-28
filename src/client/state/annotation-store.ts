@@ -9,6 +9,12 @@ import {
 import { runtime, setRuntimeSession } from '../runtime.ts'
 import type { AnnotationPersistence } from './annotation-persistence.ts'
 import {
+  documentKeyOf,
+  removeDocumentAnnotation,
+  syncDocumentAnnotation,
+  updateDocumentAnnotationComment,
+} from './document-store.ts'
+import {
   groupHandoffs,
   newHandoffId,
   originOfHandoff,
@@ -137,6 +143,27 @@ function newAnnotationId(): string {
   return `ann_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`
 }
 
+function documentSourceOf(item: SelectionAnnotation) {
+  return item.sources.find((source) => source.document !== undefined)?.document
+}
+
+function sameDocumentSource(a: SelectionAnnotation, b: SelectionAnnotation): boolean {
+  const left = documentSourceOf(a)
+  const right = documentSourceOf(b)
+  if (left === undefined || right === undefined) return left === right
+  return documentKeyOf(left) === documentKeyOf(right)
+}
+
+function sameSourceDocument(
+  left: readonly AnnotationSource[],
+  right: readonly AnnotationSource[],
+): boolean {
+  const a = left.find((source) => source.document !== undefined)?.document
+  const b = right.find((source) => source.document !== undefined)?.document
+  if (a === undefined || b === undefined) return a === b
+  return documentKeyOf(a) === documentKeyOf(b)
+}
+
 /** Append one selection; an identical text+comment pair is reused. */
 export function saveAnnotation(
   sessionId: string | undefined,
@@ -150,7 +177,12 @@ export function saveAnnotation(
     (item) =>
       item.text === input.text &&
       (item.comment ?? '') === comment &&
-      item.origin === undefined,
+      item.origin === undefined &&
+      sameDocumentSource(item, {
+        id: '',
+        text: input.text,
+        sources: input.sources ?? [],
+      }),
   )
   if (duplicate) return duplicate
 
@@ -162,6 +194,7 @@ export function saveAnnotation(
   }
   setItems(k, [...current, annotation])
   persistItems(k)
+  syncDocumentAnnotation(annotation)
   notify()
   return annotation
 }
@@ -193,19 +226,26 @@ export function restoreAnnotations(
       (entry) =>
         entry.text === text &&
         (entry.comment ?? '') === comment &&
+        sameDocumentSource(entry, {
+          id: item.id ?? '',
+          text,
+          sources: item.sources,
+        }) &&
         (origin === undefined
           ? entry.origin === undefined
           : entry.origin?.sessionId === origin.sessionId &&
             entry.origin?.handoffId === origin.handoffId),
     )
     if (duplicate) continue
-    next.push({
-      id: newAnnotationId(),
+    const restored: SelectionAnnotation = {
+      id: item.id ?? newAnnotationId(),
       text,
       ...(comment ? { comment } : {}),
       sources: item.sources.length > 0 ? item.sources : [{ text }],
       ...(origin ? { origin } : {}),
-    })
+    }
+    next.push(restored)
+    syncDocumentAnnotation(restored)
   }
   if (next.length === current.length) return 0
   setItems(k, next)
@@ -251,13 +291,16 @@ export function updateAnnotationComment(
   if (!current) return
   const trimmed = comment.trim()
   let origin: SelectionAnnotation['origin']
+  let updated: SelectionAnnotation | undefined
   const next = current.map((item) => {
     if (item.id !== id) return item
     origin = item.origin
-    return trimmed ? { ...item, comment: trimmed } : { ...item, comment: undefined }
+    updated = trimmed ? { ...item, comment: trimmed } : { ...item, comment: undefined }
+    return updated
   })
   bySession.set(k, next)
   persistItems(k)
+  if (updated) syncDocumentAnnotation(updated)
   if (origin) syncOutboundComment(origin.sessionId, origin.handoffId, trimmed)
   notify()
 }
@@ -273,6 +316,7 @@ export function removeAnnotation(sessionId: string | undefined, id: string): voi
   const next = current.filter((item) => item.id !== id)
   setItems(k, next)
   persistItems(k)
+  removeDocumentAnnotation(target.id, documentSourceOf(target))
   if (target.origin) removeOutboundRecord(target.origin.sessionId, target.origin.handoffId)
   notify()
 }
@@ -317,6 +361,9 @@ export function clearAnnotations(
     }
   }
   if (current.length === 0) return
+  if (reason === 'discarded') {
+    for (const item of current) removeDocumentAnnotation(item.id, documentSourceOf(item))
+  }
   bySession.delete(k)
   persistPartition(k)
   notify()
@@ -403,6 +450,9 @@ export function updateHandoffComment(
   if (changed) {
     setItems(targetId, next)
     persistItems(targetId)
+    for (const item of next) {
+      if (item.origin?.handoffId === handoffId) syncDocumentAnnotation(item)
+    }
   }
   notify()
 }
@@ -420,6 +470,11 @@ export function removeOutboundRecord(sourceSessionId: string, handoffId: string)
     const kept = targetItems.filter((item) => item.origin?.handoffId !== handoffId)
     paired = kept.length !== targetItems.length
     if (paired) {
+      for (const item of targetItems) {
+        if (item.origin?.handoffId === handoffId) {
+          removeDocumentAnnotation(item.id, documentSourceOf(item))
+        }
+      }
       setItems(targetId, kept)
       persistPartition(targetId)
     }
@@ -438,6 +493,11 @@ export function removeOutboundRecord(sourceSessionId: string, handoffId: string)
     const kept = items.filter((item) => item.origin?.handoffId !== handoffId)
     if (kept.length === items.length) continue
     paired = true
+    for (const item of items) {
+      if (item.origin?.handoffId === handoffId) {
+        removeDocumentAnnotation(item.id, documentSourceOf(item))
+      }
+    }
     setItems(sessionId, kept)
     persistPartition(sessionId)
   }
@@ -484,11 +544,17 @@ export function saveHandoff(
 
   const sourceRecords = outboundOf(sourceSessionId)
   const existingRecord = sourceRecords.find(
-    (record) => record.text === input.text && record.destination.sessionId === targetId,
+    (record) =>
+      record.text === input.text &&
+      record.destination.sessionId === targetId &&
+      sameSourceDocument(record.sources, sources),
   )
   const targetItems = itemsOf(targetId)
   const existingItem = targetItems.find(
-    (item) => item.text === input.text && item.origin?.sessionId === sourceSessionId,
+    (item) =>
+      item.text === input.text &&
+      item.origin?.sessionId === sourceSessionId &&
+      sameSourceDocument(item.sources, sources),
   )
   const handoffId =
     existingRecord?.id ?? existingItem?.origin?.handoffId ?? input.handoffId ?? newHandoffId(selectionKey)
@@ -540,6 +606,7 @@ export function saveHandoff(
 
   setItems(targetId, nextItems)
   setOutbound(sourceSessionId, nextRecords)
+  syncDocumentAnnotation(item)
   const targetOk = persistItems(targetId)
   const sourceOk = persistOutbound(sourceSessionId)
   notify()

@@ -10,7 +10,23 @@ import { createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
 import { watchAnnotationDirectives } from '../../src/client/dom/decorateAnnotationDirectives.ts'
+import { readDocumentSource } from '../../src/client/dom/document-locator.ts'
+import { refreshDocumentAnnotations, watchDocumentAnnotations } from '../../src/client/dom/document-overlay.ts'
+import { createDocumentPersistence } from '../../src/client/state/document-persistence.ts'
+import {
+  removeDocumentAnnotation,
+  setDocumentPersistence,
+  syncDocumentAnnotation,
+  updateDocumentAnnotationComment,
+} from '../../src/client/state/document-store.ts'
 import { ensureToolbarStyles } from '../../src/client/styles.ts'
+import {
+  insertInlineQuote,
+  removeInlineQuote,
+  removeRestoredQuoteText,
+  tagInlineQuote,
+  watchInlineQuotes,
+} from '../../src/client/composer/inline-quotes.ts'
 
 const D = (i: number): string => `:dsh-annotation{index="${i}"}`
 const CHIP = '[data-dsq-ann-directive]'
@@ -386,6 +402,175 @@ async function rewriteRecords(): Promise<void> {
     seen[0]?.startsWith('characterData@host') === true, seen.join(' | '))
 }
 
+async function documentOverlay(): Promise<void> {
+  const address = 'dsh-resource://file/session/session-1/docs/report.pdf'
+  const fixture = document.createElement('div')
+  fixture.setAttribute('data-textpreview-state', 'text')
+  fixture.setAttribute('data-textpreview-url', address)
+  fixture.innerHTML = `
+    <div data-textpreview-content>
+      <div data-textpreview-body>
+        <section data-pdf-preview>
+          <div data-pdf-page="1">
+            <div data-document-zoom-surface style="position:relative;width:600px;height:180px">
+              <div data-pdf-text>
+                <div class="textLayer" style="position:relative;padding:24px;font:16px/24px sans-serif">
+                  <span>Alpha beta gamma</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>`
+  document.body.append(fixture)
+
+  const text = fixture.querySelector('[data-pdf-text] span')?.firstChild
+  if (!(text instanceof Text)) {
+    check('D0 fixture text exists', false)
+    fixture.remove()
+    return
+  }
+  const range = document.createRange()
+  range.setStart(text, 6)
+  range.setEnd(text, 10)
+  const source = readDocumentSource(range, 'beta')
+  check('D1 captures file address and page', source?.address === address && source.page === 1,
+    JSON.stringify(source))
+  check('D2 captures normalized page rectangles', (source?.rects.length ?? 0) > 0,
+    String(source?.rects.length ?? 0))
+  const surface = fixture.querySelector<HTMLElement>('[data-document-zoom-surface]')
+  const selectedWidth = range.getBoundingClientRect().width
+  const capturedWidth = (source?.rects[0]?.width ?? 0) * (surface?.getBoundingClientRect().width ?? 0)
+  check('D2b clips the rectangle to the selected text node range',
+    Math.abs(capturedWidth - selectedWidth) < 1,
+    `selected=${selectedWidth} captured=${capturedWidth}`)
+  if (!source) {
+    fixture.remove()
+    return
+  }
+
+  const values = new Map<string, string>()
+  setDocumentPersistence(createDocumentPersistence({
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+    removeItem: (key) => values.delete(key),
+    keys: () => [...values.keys()],
+  }))
+  syncDocumentAnnotation({
+    id: 'ann_doc_1',
+    text: 'beta',
+    comment: '文档评论',
+    sources: [{ text: 'beta', document: source }],
+  })
+  const dispose = watchDocumentAnnotations()
+  refreshDocumentAnnotations()
+  await tick()
+  const overlay = fixture.querySelector('[data-dsq-file-overlay]')
+  check('D3 paints a preview overlay', overlay !== null)
+  check('D4 paints highlight geometry', (fixture.querySelectorAll('[data-dsq-file-mark]').length ?? 0) > 0)
+  check('D5 paints one clickable badge', fixture.querySelectorAll('[data-dsq-file-badge]').length === 1)
+  const badgeBeforeRefresh = fixture.querySelector('[data-dsq-file-badge]')
+  check('D6 leaves the host text layer unchanged',
+    fixture.querySelector('[data-pdf-text]')?.textContent?.replace(/\s+/g, ' ').trim() === 'Alpha beta gamma',
+    JSON.stringify(fixture.querySelector('[data-pdf-text]')?.textContent))
+
+  updateDocumentAnnotationComment('ann_doc_1', '更新后的评论')
+  refreshDocumentAnnotations()
+  await tick()
+  check('D7 ledger edits keep the overlay alive', fixture.querySelector('[data-dsq-file-overlay]') !== null)
+  check('D7b repainting preserves the clickable badge node',
+    badgeBeforeRefresh !== null && badgeBeforeRefresh === fixture.querySelector('[data-dsq-file-badge]'))
+
+  removeDocumentAnnotation('ann_doc_1')
+  refreshDocumentAnnotations()
+  await tick()
+  check('D8 deleting the ledger entry removes the overlay', fixture.querySelector('[data-dsq-file-overlay]') === null,
+    `overlays=${fixture.querySelectorAll('[data-dsq-file-overlay]').length}`)
+
+  dispose()
+  setDocumentPersistence(null)
+  fixture.remove()
+}
+
+async function inlineQuotes(): Promise<void> {
+  const card = document.createElement('div')
+  card.setAttribute('data-composer-card', '')
+  card.contentEditable = 'true'
+  document.body.append(card)
+  const makeQuote = (text: string): HTMLElement => {
+    const quote = document.createElement('span')
+    quote.setAttribute('data-composer-quote', '')
+    quote.setAttribute('contenteditable', 'false')
+    const preview = document.createElement('span')
+    preview.setAttribute('data-quote-preview', '')
+    const label = document.createElement('span')
+    label.setAttribute('data-quote-preview-text', '')
+    label.textContent = text
+    const remove = document.createElement('button')
+    remove.setAttribute('data-removable', '')
+    remove.addEventListener('click', () => quote.remove())
+    preview.append(label, remove)
+    quote.append(preview)
+    return quote
+  }
+  const official = makeQuote('official')
+  card.append(official)
+  const inserted = await insertInlineQuote(card, {
+    insertQuote(text) {
+      window.setTimeout(() => card.append(makeQuote(text)), 0)
+      return true
+    },
+  }, 'annotation')
+  check('Q1 insertInlineQuote waits for the Host node', inserted !== null)
+  check('Q1 official quote is not mistaken for the inserted node', inserted !== official)
+  if (inserted === null) {
+    card.remove()
+    return
+  }
+  tagInlineQuote(inserted, 'ann-1')
+  check('Q2 inserted node carries the annotation id',
+    inserted.getAttribute('data-dsq-inline-quote') === 'ann-1')
+  check('Q2 inserted node is keyboard focusable', inserted.tabIndex === 0)
+
+  const removed: string[] = []
+  const stop = watchInlineQuotes(card, (id) => removed.push(id))
+  inserted.querySelector<HTMLButtonElement>('button')?.click()
+  await tick()
+  check('Q3 Host removal reports the annotation id', removed.join(',') === 'ann-1', removed.join(','))
+  stop()
+
+  const second = makeQuote('second')
+  card.append(second)
+  tagInlineQuote(second, 'ann-2')
+  const suppressed: string[] = []
+  const stopSecond = watchInlineQuotes(card, (id) => suppressed.push(id))
+  check('Q4 mode switch uses the Host remove control', removeInlineQuote(second))
+  await tick()
+  check('Q4 programmatic removal does not delete store data', suppressed.length === 0, suppressed.join(','))
+  stopSecond()
+
+  const rejected = await insertInlineQuote(card, { insertQuote: () => false }, 'nope')
+  check('Q5 rejected insertion resolves null', rejected === null)
+
+  const editor = document.createElement('div')
+  editor.contentEditable = 'true'
+  editor.textContent = '> alpha > beta '
+  card.append(editor)
+  const cleaned = await removeRestoredQuoteText(card, {
+    captureInsertion() {
+      const range = window.getSelection()?.getRangeAt(0)
+      return { start: range?.startOffset ?? 0, end: range?.endOffset ?? 0, draftRev: 1 }
+    },
+    insertText(_text, span) {
+      editor.firstChild?.deleteData(span.start, span.end - span.start)
+      return true
+    },
+  }, 'alpha')
+  check('Q6 restored Markdown quote text is removed', cleaned && editor.textContent === ' > beta ', JSON.stringify(editor.textContent))
+  card.remove()
+}
+
 function report(): void {
   const failed = results.filter(r => !r.ok)
   ;(window as unknown as Record<string, unknown>).__mirrorResults = {
@@ -413,6 +598,8 @@ async function main(): Promise<void> {
     ['recordOrder', recordOrder],
     ['identicalWrite', identicalWrite],
     ['rewriteRecords', rewriteRecords],
+    ['documentOverlay', documentOverlay],
+    ['inlineQuotes', inlineQuotes],
   ] as const) {
     try {
       await fn()

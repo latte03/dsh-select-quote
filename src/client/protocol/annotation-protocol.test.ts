@@ -48,6 +48,46 @@ describe('composeQuotedMessage', () => {
   })
 })
 
+describe('document sources', () => {
+  const document = {
+    address: 'dsh-resource://file/session/session-1/docs/report.pdf',
+    name: 'report.pdf',
+    kind: 'pdf' as const,
+    text: '跨页引用',
+    page: 2,
+    endPage: 3,
+    rects: [
+      { page: 2, x: 0.1, y: 0.2, width: 0.3, height: 0.01 },
+      { page: 3, x: 0.1, y: 0.05, width: 0.2, height: 0.01 },
+    ],
+  }
+
+  it('round-trips file locators and the stable annotation id', () => {
+    const composed = composeAnnotatedMessage('问题', [
+      {
+        id: 'ann_file_1',
+        text: '跨页引用',
+        comment: '看这里',
+        sources: [{ text: '跨页引用', document }],
+      },
+    ])
+    const scan = scanAnnotatedMessage(composed)
+    expect(scan.annotations[0]?.document).toEqual(document)
+    const restored = readComposedDraft(composed)
+    expect(restored?.annotations[0]?.id).toBe('ann_file_1')
+    expect(restored?.annotations[0]?.sources[0]?.document).toEqual(document)
+  })
+
+  it('drops malformed document metadata without dropping the quote', () => {
+    const text =
+      '<response-annotations>[{"id":"ann_bad","text":"原文","annotation":"","source":{"text":"原文","document":{"address":42,"kind":"pdf","text":"原文","rects":[]}}}]</response-annotations>\n\n正文'
+    const scan = scanAnnotatedMessage(text)
+    expect(scan.annotations).toHaveLength(1)
+    expect(scan.annotations[0]?.document).toBeUndefined()
+    expect(scan.rest).toBe('正文')
+  })
+})
+
 describe('cross-session origin', () => {
   const origin = { sessionId: 'source-1', title: 'Refactor parser', handoffId: 'out_abc_123' }
   const annotation = {

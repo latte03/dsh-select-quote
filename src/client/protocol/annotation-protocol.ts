@@ -8,6 +8,30 @@
 
 import { stripDraftMarker } from './quote-protocol.ts'
 
+export interface DocumentRect {
+  /** PDF/Office page number; absent for unpaginated text, Markdown and code. */
+  readonly page?: number
+  /** Normalized to the page or preview body that owns the rectangle. */
+  readonly x: number
+  readonly y: number
+  readonly width: number
+  readonly height: number
+}
+
+export interface DocumentSource {
+  /** Stable `dsh-resource://file/session/...` preview address. */
+  readonly address: string
+  readonly name?: string
+  readonly kind: 'pdf' | 'text'
+  /** Snapshot of the selected span, used to re-find it after a reload. */
+  readonly text: string
+  readonly page?: number
+  readonly endPage?: number
+  readonly line?: number
+  readonly endLine?: number
+  readonly rects: readonly DocumentRect[]
+}
+
 export interface AnnotationSource {
   /** Optional durable message identity when known. */
   readonly messageId?: string
@@ -15,6 +39,8 @@ export interface AnnotationSource {
   /** Character offsets into the source message text (when captured). */
   readonly startOffset?: number
   readonly endOffset?: number
+  /** File preview locator for PDF, Office, text, Markdown and code selections. */
+  readonly document?: DocumentSource
   /** Snapshot of the selected span. */
   readonly text: string
 }
@@ -44,6 +70,8 @@ export interface SelectionAnnotation {
 
 /** One item as projected into the `<response-annotations>` JSON. */
 export interface AnnotationWireItem {
+  /** Stable pending annotation id when available; older messages omit it. */
+  readonly id?: string
   readonly text: string
   readonly annotation: string
   readonly source?: AnnotationSource
@@ -69,6 +97,7 @@ const PROTOCOL_HEADER = [
 function toWireItem(annotation: SelectionAnnotation): AnnotationWireItem {
   const sources = annotation.sources.length > 0 ? annotation.sources : [{ text: annotation.text }]
   const item: AnnotationWireItem = {
+    id: annotation.id,
     text: annotation.text,
     annotation: annotation.comment ?? '',
   }
@@ -184,6 +213,7 @@ function parseWire(parts: BlockParts): unknown[] | null {
 }
 
 interface WireBody {
+  readonly id?: string
   readonly body: string
   readonly comment: string
   readonly sources: readonly AnnotationSource[]
@@ -203,17 +233,88 @@ function originOf(record: { origin?: unknown }): AnnotationOrigin | undefined {
   }
 }
 
+function positiveInt(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : undefined
+}
+
+function normalizedNumber(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined
+}
+
+/** Tolerant document locator read; malformed metadata never drops the quote. */
+function documentOf(value: unknown): DocumentSource | undefined {
+  if (value === null || typeof value !== 'object') return undefined
+  const record = value as Partial<DocumentSource>
+  if (typeof record.address !== 'string' || record.address.length === 0) return undefined
+  if (typeof record.text !== 'string') return undefined
+  if (record.kind !== 'pdf' && record.kind !== 'text') return undefined
+  const rects: DocumentRect[] = []
+  if (Array.isArray(record.rects)) {
+    for (const entry of record.rects.slice(0, 512)) {
+      if (entry === null || typeof entry !== 'object') continue
+      const rect = entry as Partial<DocumentRect>
+      const x = normalizedNumber(rect.x)
+      const y = normalizedNumber(rect.y)
+      const width = normalizedNumber(rect.width)
+      const height = normalizedNumber(rect.height)
+      if (x === undefined || y === undefined || width === undefined || height === undefined) continue
+      const page = positiveInt(rect.page)
+      rects.push({
+        ...(page === undefined ? {} : { page }),
+        x,
+        y,
+        width,
+        height,
+      })
+    }
+  }
+  const page = positiveInt(record.page)
+  const endPage = positiveInt(record.endPage)
+  const line = positiveInt(record.line)
+  const endLine = positiveInt(record.endLine)
+  return {
+    address: record.address,
+    ...(typeof record.name === 'string' && record.name ? { name: record.name } : {}),
+    kind: record.kind,
+    text: record.text,
+    ...(page === undefined ? {} : { page }),
+    ...(endPage === undefined ? {} : { endPage }),
+    ...(line === undefined ? {} : { line }),
+    ...(endLine === undefined ? {} : { endLine }),
+    rects,
+  }
+}
+
+function sourceOf(value: unknown, fallbackText: string): AnnotationSource | undefined {
+  if (value === null || typeof value !== 'object') return undefined
+  const record = value as Partial<AnnotationSource>
+  const text = typeof record.text === 'string' ? record.text : fallbackText
+  const messageId = typeof record.messageId === 'string' && record.messageId ? record.messageId : undefined
+  const messageKind =
+    record.messageKind === 'user' || record.messageKind === 'assistant' || record.messageKind === 'tool'
+      ? record.messageKind
+      : undefined
+  const startOffset = normalizedNumber(record.startOffset)
+  const endOffset = normalizedNumber(record.endOffset)
+  const document = documentOf(record.document)
+  return {
+    text,
+    ...(messageId ? { messageId } : {}),
+    ...(messageKind ? { messageKind } : {}),
+    ...(startOffset === undefined ? {} : { startOffset }),
+    ...(endOffset === undefined ? {} : { endOffset }),
+    ...(document ? { document } : {}),
+  }
+}
+
 /** Every source an item carries; falls back to the selected text itself. */
 function sourcesOf(record: { source?: unknown; sources?: unknown }, body: string): readonly AnnotationSource[] {
-  const single = record.source
-  if (single !== null && typeof single === 'object' && typeof (single as { text?: unknown }).text === 'string') {
-    return [single as AnnotationSource]
-  }
+  const single = sourceOf(record.source, body)
+  if (single) return [single]
   if (Array.isArray(record.sources)) {
-    const list = record.sources.filter(
-      (item): item is AnnotationSource =>
-        item !== null && typeof item === 'object' && typeof (item as { text?: unknown }).text === 'string',
-    )
+    const list = record.sources
+      .map((item) => sourceOf(item, body))
+      .filter((item): item is AnnotationSource => item !== undefined)
     if (list.length > 0) return list
   }
   return [{ text: body }]
@@ -223,6 +324,7 @@ function sourcesOf(record: { source?: unknown; sources?: unknown }, body: string
 function wireBody(entry: unknown): WireBody | null {
   if (entry === null || typeof entry !== 'object') return null
   const record = entry as {
+    id?: unknown
     text?: unknown
     annotation?: unknown
     source?: unknown
@@ -233,6 +335,7 @@ function wireBody(entry: unknown): WireBody | null {
   if (!body) return null
   const origin = originOf(record)
   return {
+    ...(typeof record.id === 'string' && record.id ? { id: record.id } : {}),
     body,
     comment: typeof record.annotation === 'string' ? record.annotation : '',
     sources: sourcesOf(record, body),
@@ -249,6 +352,8 @@ export interface ParsedAnnotation {
   /** Character offsets into that message's rendered text. */
   readonly startOffset?: number
   readonly endOffset?: number
+  /** File preview locator when the selection came from the right Sidebar. */
+  readonly document?: DocumentSource
   /** Selections made in another conversation carry their source link here. */
   readonly origin?: AnnotationOrigin
 }
@@ -292,6 +397,7 @@ export function scanAnnotatedMessage(text: string): AnnotationScan {
       ...(messageId ? { messageId } : {}),
       ...(startOffset !== undefined ? { startOffset } : {}),
       ...(endOffset !== undefined ? { endOffset } : {}),
+      ...(source?.document ? { document: source.document } : {}),
       ...(item.origin ? { origin: item.origin } : {}),
     })
   }
@@ -300,6 +406,8 @@ export function scanAnnotatedMessage(text: string): AnnotationScan {
 
 /** One annotation recovered from a composed message. */
 export interface RestoredAnnotation {
+  /** Stable id retained across send/rewind when the wire item has one. */
+  readonly id?: string
   readonly text: string
   readonly comment: string
   readonly sources: readonly AnnotationSource[]
@@ -329,6 +437,7 @@ export function readComposedDraft(text: string): ComposedDraftScan | null {
     const item = wireBody(entry)
     if (item !== null) {
       annotations.push({
+        ...(item.id ? { id: item.id } : {}),
         text: item.body,
         comment: item.comment,
         sources: item.sources,

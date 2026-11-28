@@ -22,12 +22,15 @@ import { summaryHeadingOf } from './summary-heading.ts'
 import { t } from '../i18n.ts'
 import { useLocale } from '../useLocale.ts'
 import { useCoarsePointer } from './touch.ts'
+import type { DocumentSource } from '../protocol/annotation-protocol.ts'
 
 export interface AnnotationSummaryItem {
   readonly id?: string
   readonly title: string
   readonly text: string
   readonly comment?: string
+  /** File preview locator when the selection came from the right Sidebar. */
+  readonly document?: DocumentSource
   /** Present when this pending item was selected in another conversation. */
   readonly origin?: {
     readonly sessionId: string
@@ -91,6 +94,15 @@ export function SummaryComment({ comment }: { comment?: string }): ReactNode {
 /** Stable edit target: item id, with an index fallback for id-less callers. */
 function editKeyOf(item: AnnotationSummaryItem | undefined, index: number): string {
   return item?.id ?? `index:${index}`
+}
+
+function documentLabelOf(document: DocumentSource | undefined): string {
+  if (document === undefined) return ''
+  const parts: string[] = []
+  if (document.name) parts.push(document.name)
+  if (document.page !== undefined) parts.push(`p. ${document.page}`)
+  if (document.line !== undefined) parts.push(`L ${document.line}`)
+  return parts.join(' · ')
 }
 
 /**
@@ -650,6 +662,9 @@ export function AnnotationSummary({
                   </div>
                 ) : (
                   <div className={styles.summaryItemMain}>
+                    {item.document ? (
+                      <div className={styles.summaryItemLabel}>{documentLabelOf(item.document)}</div>
+                    ) : null}
                     <button
                       type="button"
                       className={cx(A.plain, styles.summaryItemButton)}

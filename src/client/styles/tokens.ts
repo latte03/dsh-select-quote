@@ -62,6 +62,9 @@ body {
   --dsq-menu-icon: var(--dsw-alias-menu-icon, rgba(0, 0, 0, 0.45));
   --dsq-danger-bg: var(--dsw-alias-interactive-bg-hover-danger, rgba(217, 48, 37, 0.1));
   --dsq-danger: var(--dsw-alias-state-error-primary, #d93025);
+  /* Success check on a toast: the product's state token, with a readable
+     fallback for a host that does not publish one. */
+  --dsq-success: var(--dsw-alias-state-success-primary, #188038);
   --dsq-warn-bg: var(--dsw-alias-bg-module-platform, rgba(0, 0, 0, 0.05));
   --dsq-warn: var(--dsw-alias-state-warn-label, #b26a00);
   /* Tone of the Host's info tag, used by the model release badge. */

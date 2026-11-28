@@ -11,6 +11,7 @@ import {
 import {
   hasAnyButton,
   normalizeConfig,
+  type AnnotationStyle,
   type ButtonSwitch,
   type CountAnimation,
   type SideTaskMode,
@@ -61,6 +62,7 @@ const CHOICES: readonly TriggerMode[] = ['auto', 'contextmenu', 'both']
 const PLACEMENT_CHOICES: readonly ToolbarPlacement[] = ['above', 'below']
 const SIDE_TASK_CHOICES: readonly SideTaskMode[] = ['separate', 'reuse']
 const COUNT_ANIMATION_CHOICES: readonly CountAnimation[] = ['none', 'subtle', 'dots']
+const ANNOTATION_STYLE_CHOICES: readonly AnnotationStyle[] = ['card', 'quote']
 
 /**
  * Segmented radio group whose selected cell is one sliding thumb. The thumb is
@@ -342,6 +344,19 @@ function ConfigSection({
               value={current.countAnimation}
               label={(mode) => t(`settings.countAnimation.${mode}`)}
               onChange={(mode) => void form.set('countAnimation', mode)}
+            />
+          </SettingRow>
+          <SettingRow
+            label={t('settings.annotationStyle')}
+            hint={t('settings.annotationStyleHint')}
+          >
+            <Segmented
+              name="dsq-annotation-style"
+              ariaLabel={t('settings.annotationStyle')}
+              choices={ANNOTATION_STYLE_CHOICES}
+              value={current.annotationStyle}
+              label={(style) => t(`settings.annotationStyle.${style}`)}
+              onChange={(style) => void form.set('annotationStyle', style)}
             />
           </SettingRow>
         </SettingsPanel>

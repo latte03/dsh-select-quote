@@ -134,4 +134,4 @@ if (report.failed > 0) {
   for (const f of report.failures) console.error(`  ✗ ${f.name}${f.detail === '' ? '' : ` — ${f.detail}`}`)
   process.exit(1)
 }
-console.log(`ok: mirror harness ${report.total} assertions in real Chromium (streaming, inline growth, orphan cleanup, code form, module reload)`)
+console.log(`ok: mirror harness ${report.total} assertions in real Chromium (streaming, inline growth, orphan cleanup, code form, document overlay, module reload)`)

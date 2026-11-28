@@ -23,7 +23,15 @@ import {
   removeOutboundRecord,
   updateAnnotationComment,
   updateHandoffComment,
+  type SelectionAnnotation,
 } from '../state/annotation-store.ts'
+import {
+  documentKeyOf,
+  getDocumentAnnotation,
+  getDocumentAnnotations,
+  removeDocumentAnnotation,
+  updateDocumentAnnotationComment,
+} from '../state/document-store.ts'
 import {
   groupHandoffs,
   handoffMarkIdOf,
@@ -275,6 +283,8 @@ function buildPreview(
   withJump = true,
   pendingId?: string,
   origin?: AnnotationOrigin,
+  fileId?: string,
+  sourceLabel?: string,
 ): HTMLDivElement {
   const box = document.createElement('div')
   box.className = cx(A.col, styles.chipPreview)
@@ -324,16 +334,28 @@ function buildPreview(
       if (archived !== undefined) jumpButton.disabled = true
       actions.append(jumpButton)
     }
-    // Only the composer's pending annotations can be changed here: a durable
-    // mark belongs to a sent message, whose quote is history, not editable.
-    if (pendingId !== undefined) {
+    // Composer entries and file-ledger records are editable; durable message
+    // quotes remain read-only history.
+    if (pendingId !== undefined || fileId !== undefined) {
       actions.append(
         iconActionButton('pencil', t('summary.edit', { index }), enterEdit),
         twoStepRemoveButton({
           label: t('summary.remove', { index }),
           confirmLabel: t('handoff.confirmRemove'),
           onConfirm: () => {
-            removeAnnotation(undefined, pendingId)
+            if (fileId !== undefined) {
+              const record = getDocumentAnnotation(fileId)
+              if (record) {
+                const key = documentKeyOf(record.source)
+                for (const item of getAnnotations()) {
+                  const source = item.sources.find((entry) => entry.document !== undefined)?.document
+                  if (source !== undefined && documentKeyOf(source) === key) {
+                    removeAnnotation(undefined, item.id)
+                  }
+                }
+              }
+              removeDocumentAnnotation(fileId)
+            } else if (pendingId !== undefined) removeAnnotation(undefined, pendingId)
             closeChipPreview(false)
           },
         }),
@@ -346,6 +368,7 @@ function buildPreview(
   const renderView = (): void => {
     body.replaceChildren()
     body.append(renderHead())
+    if (sourceLabel) appendLabel(body, sourceLabel)
     appendLabel(body, t('common.selectedText'))
     appendText(body, styles.chipPreviewQuote, quoteText)
     const block = commentBlockOf(currentComment)
@@ -427,7 +450,19 @@ function buildPreview(
     if (!editing) return
     const area = body.querySelector('textarea')
     currentComment = (area?.value ?? currentComment).trim()
-    if (pendingId !== undefined) updateAnnotationComment(undefined, pendingId, currentComment)
+    if (fileId !== undefined) {
+      const record = getDocumentAnnotation(fileId)
+      if (record) {
+        const key = documentKeyOf(record.source)
+        for (const item of getAnnotations()) {
+          const source = item.sources.find((entry) => entry.document !== undefined)?.document
+          if (source !== undefined && documentKeyOf(source) === key) {
+            updateAnnotationComment(undefined, item.id, currentComment)
+          }
+        }
+      }
+      updateDocumentAnnotationComment(fileId, currentComment)
+    } else if (pendingId !== undefined) updateAnnotationComment(undefined, pendingId, currentComment)
     editing = false
     editingPreview = false
     rebuild()
@@ -520,6 +555,40 @@ function mountPreview(box: HTMLDivElement, anchor: DOMRect): void {
     if (activeChip && !activeChip.isConnected) closeChipPreview(false)
   })
   observer.observe(document.body, { childList: true, subtree: true })
+}
+
+export function showInlineQuotePreview(
+  anchor: HTMLElement,
+  item: SelectionAnnotation,
+  index: number,
+  nextPinned = false,
+): void {
+  cancelTimers()
+  if (!anchor.isConnected) return
+  if (activeChip === anchor && preview) {
+    pinned = pinned || nextPinned
+    return
+  }
+  closeChipPreview(false)
+  flushLeavingPreview()
+  activeChip = anchor
+  activeMark = null
+  activeOwnerKey = null
+  activeMessageId = null
+  activeText = item.text
+  activeIndex = index
+  activeOrigin = item.origin ?? null
+  activeStart = undefined
+  activeEnd = undefined
+  pinned = nextPinned
+  mountPreview(
+    buildPreview(index, item.text, item.comment ?? null, false, item.id),
+    anchor.getBoundingClientRect(),
+  )
+}
+
+export function scheduleInlineQuotePreviewClose(): void {
+  scheduleClose()
 }
 
 function showChipPreview(chip: HTMLElement, index: number, nextPinned: boolean): void {
@@ -914,10 +983,59 @@ function showMarkPreview(mark: HTMLElement, focus: boolean): void {
   if (focus) box.focus({ preventScroll: true })
 }
 
+function documentSourceLabel(source: {
+  readonly name?: string
+  readonly page?: number
+  readonly line?: number
+}): string {
+  const parts: string[] = []
+  if (source.name) parts.push(source.name)
+  if (source.page !== undefined) parts.push(`p. ${source.page}`)
+  if (source.line !== undefined) parts.push(`L ${source.line}`)
+  return parts.join(' · ')
+}
+
+function showDocumentAnnotationPreview(badge: HTMLElement, focus: boolean): void {
+  if (!badge.isConnected) return
+  const id = badge.getAttribute('data-dsq-file-badge') ?? ''
+  const record = getDocumentAnnotation(id)
+  if (record === undefined) return
+  if (activeChip === badge && preview !== null) {
+    pinned = true
+    return
+  }
+  const index = getDocumentAnnotations(record.source.address).findIndex((item) => item.id === record.id) + 1
+  cancelTimers()
+  closeChipPreview(false)
+  flushLeavingPreview()
+  activeChip = badge
+  activeMark = null
+  activeOwnerKey = null
+  activeMessageId = null
+  activeText = record.source.text
+  activeIndex = index > 0 ? index : 1
+  activeOrigin = null
+  activeStart = undefined
+  activeEnd = undefined
+  pinned = true
+  const box = buildPreview(
+    activeIndex,
+    record.source.text,
+    record.comment,
+    false,
+    undefined,
+    undefined,
+    record.id,
+    documentSourceLabel(record.source),
+  )
+  mountPreview(box, badge.getBoundingClientRect())
+  if (focus) box.focus({ preventScroll: true })
+}
+
 /**
- * Click/keyboard previews for the ordinal badge fragments in transcript
- * marks. Delegated on the document: marks are replaced by host re-renders and
- * binding every fragment would leak listeners across those passes.
+ * Click/keyboard previews for ordinal badge fragments in transcript marks and
+ * file-preview highlights. Delegated on the document because both surfaces are
+ * replaced by host re-renders.
  */
 export function bindAnnotationMarkPreview(): () => void {
   if (typeof document === 'undefined') return () => {}
@@ -927,6 +1045,14 @@ export function bindAnnotationMarkPreview(): () => void {
     return target.closest<HTMLElement>('[data-dsq-ann-mark]')
   }
   const onClick = (event: MouseEvent): void => {
+    const target = event.target
+    const fileBadge = target instanceof Element ? target.closest<HTMLElement>('[data-dsq-file-badge]') : null
+    if (fileBadge) {
+      const selection = window.getSelection()
+      if (selection && !selection.isCollapsed) return
+      showDocumentAnnotationPreview(fileBadge, false)
+      return
+    }
     const mark = markOf(event.target)
     if (!mark) return
     const arrow = mark.hasAttribute('data-dsq-ann-arrow')
@@ -960,6 +1086,20 @@ export function bindAnnotationMarkPreview(): () => void {
     else showMarkPreview(mark, false)
   }
   const onKeyDown = (event: KeyboardEvent): void => {
+    const target = event.target
+    const fileBadge = target instanceof Element ? target.closest<HTMLElement>('[data-dsq-file-badge]') : null
+    if (fileBadge) {
+      if (event.key === 'Escape' && preview !== null) {
+        event.preventDefault()
+        closeChipPreview(true)
+        return
+      }
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault()
+        showDocumentAnnotationPreview(fileBadge, true)
+      }
+      return
+    }
     const mark = markOf(event.target)
     if (!mark) return
     if (event.key === 'Escape' && preview !== null) {

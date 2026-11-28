@@ -714,6 +714,85 @@ function checkCascadePrecedence(code) {
   }
   return problems
 }
+/**
+ * The body-level toast is mounted outside every host container, so the parts a
+ * reviewer cannot see from the transcript are asserted here:
+ *   - the hold is published as `--dsq-toast-hold`, so the CSS progress and the
+ *     JS timer cannot drift apart;
+ *   - the exit collapses with `clip-path`, never `opacity` — the rule exists for
+ *     frosted surfaces and this component must stay composable into one;
+ *   - the pill never takes the pointer (a body-level block would eat the next
+ *     selection); only its action button opts back in;
+ *   - the exit duration equals `TOAST_EXIT_MS` (220ms), so JS never unmounts a
+ *     notice mid-animation.
+ */
+function checkToastContract(code) {
+  const problems = []
+  const css = code.replace(/\/\*[\s\S]*?\*\//g, "")
+  const base = css.match(/\.dsq_toast\s*\{([^}]*)\}/)?.[1] ?? ""
+  if (base === "") {
+    problems.push("the .dsq_toast base rule is gone")
+  } else {
+    if (!/pointer-events:\s*none/.test(base)) {
+      problems.push(".dsq_toast lost pointer-events:none — a body-level block would swallow the next selection")
+    }
+    if (/\bopacity\s*:/.test(base)) {
+      problems.push(".dsq_toast touches opacity — frosted surfaces cannot (backdrop sampling)")
+    }
+    if (!/animation:\s*dsq-toast-rise/.test(base)) {
+      problems.push(".dsq_toast lost its entrance animation")
+    }
+  }
+  if (!css.includes("--dsq-toast-hold")) {
+    problems.push("the toast hold custom property is gone — the CSS progress and the JS timer would drift")
+  }
+  const riseAt = css.indexOf("@keyframes dsq-toast-rise")
+  if (riseAt === -1) {
+    problems.push("the toast entrance keyframes are gone")
+  } else if (/\bopacity\s*:/.test(css.slice(riseAt, riseAt + 400))) {
+    problems.push("dsq-toast-rise animates opacity — the motion vocabulary is transform-only")
+  }
+  const leaving = css.match(/\.dsq_toast\[data-leaving='true'\]\s*\{([^}]*)\}/)?.[1] ?? ""
+  if (leaving === "") {
+    problems.push("the toast exit rule is gone")
+  } else {
+    if (!/clip-path:\s*inset\(/.test(leaving)) {
+      problems.push("the toast exit no longer collapses with clip-path")
+    }
+    if (/\bopacity\s*:/.test(leaving)) {
+      problems.push("the toast exit touches opacity — frosted surfaces cannot")
+    }
+    if (!/220ms/.test(leaving)) {
+      problems.push("the toast exit duration no longer matches TOAST_EXIT_MS (220ms)")
+    }
+  }
+  if (!/\.dsq_toastAction\s*\{[^}]*pointer-events:\s*auto/.test(css)) {
+    problems.push("the toast action button does not opt back into the pointer")
+  }
+  return problems
+}
+
+function checkDocumentContract(code) {
+  const problems = []
+  for (const token of [
+    'data-textpreview-url',
+    'data-pdf-page',
+    'data-dsq-file-overlay',
+    'data-dsq-file-badge',
+    'dsh.select-quote.documents.v1',
+  ]) {
+    if (!code.includes(token)) problems.push(`document annotation contract is missing ${token}`)
+  }
+  const overlay = code.match(/\.dsq_fileOverlay\s*\{([^}]*)\}/)?.[1] ?? ''
+  if (!/pointer-events:\s*none/.test(overlay)) {
+    problems.push('.dsq_fileOverlay lost pointer-events:none — it would swallow PDF text selection')
+  }
+  if (!/\.dsq_fileBadge\s*\{[^}]*pointer-events:\s*auto/.test(code)) {
+    problems.push('.dsq_fileBadge does not opt back into the pointer')
+  }
+  return problems
+}
+
 async function checkSendKey() {
   const problems = []
   const { isSubmitKey } = await import(
@@ -2031,11 +2110,15 @@ async function checkConfigStore() {
   const cfg = await import(new URL('../src/client/config.ts', import.meta.url).href)
   const { DEFAULT_CONFIG, getConfig, normalizeConfig, publishConfig, resolveTriggers, subscribeConfig } = cfg
 
-  if (getConfig().triggerMode !== 'auto' || getConfig().shortcut !== false) {
+  if (
+    getConfig().triggerMode !== 'auto' ||
+    getConfig().shortcut !== false ||
+    getConfig().annotationStyle !== 'card'
+  ) {
     problems.push('config store does not start on the defaults')
   }
-  const invalid = normalizeConfig({ triggerMode: 'nope', shortcut: 'yes' })
-  if (invalid.triggerMode !== 'auto' || invalid.shortcut !== false) {
+  const invalid = normalizeConfig({ triggerMode: 'nope', shortcut: 'yes', annotationStyle: 'native' })
+  if (invalid.triggerMode !== 'auto' || invalid.shortcut !== false || invalid.annotationStyle !== 'card') {
     problems.push(`invalid config normalized to ${JSON.stringify(invalid)}, want defaults`)
   }
   for (const [input, want] of [
@@ -2142,6 +2225,16 @@ async function checkHostConfig() {
     rejected = true
   }
   if (!rejected) problems.push('host Config accepted an unknown triggerMode')
+  if (host.Config({ annotationStyle: 'quote' }).annotationStyle.get() !== 'quote') {
+    problems.push('host Config rejected the native quote annotation style')
+  }
+  rejected = false
+  try {
+    host.Config({ annotationStyle: 'native' })
+  } catch {
+    rejected = true
+  }
+  if (!rejected) problems.push('host Config accepted an unknown annotationStyle')
 
   return problems
 }
@@ -2190,6 +2283,18 @@ function checkConfigWiring(code) {
   }
   if (!code.includes('dsq-toolbar-placement')) {
     problems.push('the settings page has no toolbar-position control')
+  }
+  if (!code.includes('dsq-annotation-style')) {
+    problems.push('the settings page has no annotation-appearance control')
+  }
+  for (const token of [
+    'insertQuote',
+    'data-dsq-inline-quote',
+    'showInlineQuotePreview',
+  ]) {
+    if (!code.includes(token)) {
+      problems.push(`the native quote appearance is missing ${token}`)
+    }
   }
   for (const token of [
     '--dsw-alias-brand-primary',
@@ -2547,6 +2652,8 @@ const userChromeProblems = [...checkUserChrome(code), ...(await checkUserSeat())
 const sendKeyProblems = await checkSendKey()
 const classCoverageProblems = checkClassCoverage(code)
 const cascadeProblems = checkCascadePrecedence(code)
+const toastProblems = checkToastContract(code)
+const documentProblems = checkDocumentContract(code)
 const draftWriteProblems = await checkDraftWrite()
 const composedDraftProblems = await checkComposedDraft()
 const rewindProblems = checkRewindRestore(code)
@@ -2570,6 +2677,8 @@ if (
   sendKeyProblems.length > 0 ||
   classCoverageProblems.length > 0 ||
   cascadeProblems.length > 0 ||
+  toastProblems.length > 0 ||
+  documentProblems.length > 0 ||
   draftWriteProblems.length > 0 ||
   composedDraftProblems.length > 0 ||
   rewindProblems.length > 0 ||
@@ -2605,6 +2714,8 @@ if (
   for (const problem of sendKeyProblems) console.error(`SEND KEY: ${problem}`)
   for (const problem of classCoverageProblems) console.error(`CLASS CSS: ${problem}`)
   for (const problem of cascadeProblems) console.error(`CASCADE: ${problem}`)
+  for (const problem of toastProblems) console.error(`TOAST: ${problem}`)
+  for (const problem of documentProblems) console.error(`DOCUMENT: ${problem}`)
   for (const problem of draftWriteProblems) console.error(`DRAFT WRITE: ${problem}`)
   for (const problem of composedDraftProblems) console.error(`COMPOSED DRAFT: ${problem}`)
   for (const problem of rewindProblems) console.error(`REWIND RESTORE: ${problem}`)
@@ -2633,6 +2744,7 @@ console.log(
     `echo strip replayed, transcript summary single-block, mark preview wired, ` +
     `host config + bundle settings section wired (defaults, live update, invalid-value fallback, no-service fallback), ` +
     `right-click ownership + shortcut commands replayed (two actions, defaults, selection gating, live registration, catalog mirror), ` +
-    `user-text rule hides the annotation block (0.2.2 bubble pipeline), ` +
+    `user-text rule hides the annotation block (0.2.2 bubble pipeline), toast contract (hold property, clip-path exit, pointer trap), ` +
+    `document annotation contract (preview locator, local ledger, non-blocking overlay), ` +
     `package metadata (locale + icon) resolved and packed`,
 )

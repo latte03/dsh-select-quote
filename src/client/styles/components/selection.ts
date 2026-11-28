@@ -121,19 +121,6 @@ export const SELECTION_CSS = `
   }
 }
 
-/* Toast is centered with translateX(-50%); the shared rise keyframes would
-   drop that shift and make it jump sideways, so it owns the full transform. */
-@keyframes dsq-toast-in {
-  from {
-    opacity: 0;
-    transform: translate(-50%, 6px);
-  }
-  to {
-    opacity: 1;
-    transform: translate(-50%, 0);
-  }
-}
-
 /* Exit of the chip preview: the same 4px travel, reversed. Transform only, so
    the material layer keeps sampling its backdrop until the node is removed. */
 @keyframes dsq-rise-out {

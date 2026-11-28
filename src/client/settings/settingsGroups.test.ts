@@ -22,6 +22,18 @@ describe('settings groups', () => {
     expect([...fields].sort()).toEqual(Object.keys(DEFAULT_CONFIG).sort())
   })
 
+  it('puts annotation appearance in the buttons tab after count animation', () => {
+    expect(SETTINGS_GROUPS.find((group) => group.id === 'buttons')?.fields).toEqual([
+      'showAnnotate',
+      'showCopy',
+      'showTranslate',
+      'showAskInSide',
+      'showButtonText',
+      'countAnimation',
+      'annotationStyle',
+    ])
+  })
+
   it('keeps the tab order and ids stable', () => {
     expect(SETTINGS_GROUPS.map((group) => group.id)).toEqual([
       'entry',

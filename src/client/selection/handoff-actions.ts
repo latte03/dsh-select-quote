@@ -83,6 +83,7 @@ export async function putHandoff(input: {
   readonly comment: string
 }): Promise<HandoffOutcome> {
   const source = input.snapshot.source
+  const document = input.snapshot.document
   const sources = source
     ? [
         {
@@ -93,7 +94,12 @@ export async function putHandoff(input: {
           endOffset: source.endOffset,
         },
       ]
-    : [{ text: input.snapshot.text }]
+    : [
+        {
+          text: input.snapshot.text,
+          ...(document ? { document } : {}),
+        },
+      ]
 
   // "This conversation" is the picker's local row: it produces an annotation in
   // place, never a hand-off, so it must not reach the writer.

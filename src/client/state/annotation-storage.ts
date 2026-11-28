@@ -21,7 +21,7 @@ import {
   type KeyValueStorage,
 } from './annotation-persistence.ts'
 
-function browserStorage(): KeyValueStorage | null {
+export function browserStorage(): KeyValueStorage | null {
   try {
     const storage = globalThis.localStorage
     if (!storage) return null
