@@ -3,9 +3,7 @@ name: release
 # A release is cut locally (`pnpm run release` → version + CHANGELOG + tag) and the
 # tag is pushed. This workflow only turns that tag into a GitHub Release, so the
 # notes come from the same CHANGELOG section the repository already trusts.
-#
-# Nothing here publishes to npm: that needs an NPM_TOKEN secret and a deliberate
-# command, and a half-published version is worse than a manual one.
+# npm publishing runs separately in publish.yml through trusted publishing (OIDC).
 #
 # workflow_dispatch exists to refresh a tag that was pushed before this workflow
 # existed (or to re-run after editing docs/releases/<version>.md).

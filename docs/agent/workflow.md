@@ -26,9 +26,11 @@
 ## 发布
 
 - `pnpm run release` 生成 CHANGELOG、版本与 tag；需要解释设计取舍时先写 `docs/releases/<version>.md`，workflow 会把它拼在 CHANGELOG 节前面。
-- 必须显式发布到官方源：`npm publish --registry=https://registry.npmjs.org/`（本机默认源是 npmmirror）。
-- 随后触发镜像同步：`PUT https://registry.npmmirror.com/-/package/dsh-select-quote/syncs`。**PUT 返回 202 是成功**；packument 与镜像要几十秒才更新，别拿 `npm view` 判成败。
-- 发布后的推送（main + tag）由 agent 完成。
+- 推送 `v*` tag 后，`.github/workflows/publish.yml` 通过 npm trusted publishing（OIDC）发布到官方源，不需要 `NPM_TOKEN` / `NODE_AUTH_TOKEN`。
+- 发布 job 使用 GitHub Environment `npm-publish`；npm 包的 Trusted Publisher 必须绑定 `latte03/dsh-select-quote`、`publish.yml` 和同名环境，并允许 `npm publish`。
+- CI 最后触发镜像同步：`PUT https://registry.npmmirror.com/-/package/dsh-select-quote/syncs`。**PUT 返回 201/202 且 body 为 `ok: true` 即成功**；packument 与镜像要几十秒才更新，别拿 `npm view` 判成败。
+- 紧急手动发布仍须显式执行 `npm publish --registry=https://registry.npmjs.org/`；账号启用 auth-and-writes 2FA 时按 npm 的 Web 授权流程完成 passkey。
+- 发布后的推送（main + tag）由 agent 完成。撤销旧自动化 token 前，至少先完成一次 OIDC 发布并确认 provenance。
 
 ## 验证
 

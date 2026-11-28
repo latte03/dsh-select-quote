@@ -12,7 +12,7 @@ DeepSeek Harness（dsh）web 客户端插件：划词批注、就地翻译、侧
 - 不写宿主语言偏好（`ctx.locale` 只读）；**不 `require` 任何 Harness Client 包**。
 - 仓库内脚本不含个人绝对路径（`tmp/` 已 gitignore）；自己创建的临时文件在任务完成且确定不再需要时删除。
 - `sync:*` 必须先删后写，别改回原地写（pnpm 副本是硬链接）。
-- 发布只认显式 `npm publish --registry=https://registry.npmjs.org/`，随后触发 npmmirror 同步；**PUT 202 即成功**，别拿 `npm view` 判成败。
+- 默认由 `publish.yml` 经 npm trusted publishing（OIDC）发布；紧急手动发布只认显式 `npm publish --registry=https://registry.npmjs.org/`，随后触发 npmmirror 同步；**PUT 201/202 且 `ok: true` 即成功**，别拿 `npm view` 判成败。
 - commit 用中文 conventional；issue 关联写 `Refs #N`，确认修复后 `Fixes #N`；发布后的推送由 agent 完成。
 - 纯逻辑（无 DOM、可单测）单独成模块，视图只做编排；跨模块只走公开出口。
 - i18n 八份 `src/client/i18n/<lang>.ts` 必须同时改、键集合一致；界面文字一律 `t()`。
