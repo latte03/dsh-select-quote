@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.4.12](https://github.com/latte03/dsh-select-quote/compare/v0.4.11...v0.4.12) (2026-11-28)
+
+### Bug Fixes
+
+* 修复跨会话批注隔离与文档回跳 ([100150b](https://github.com/latte03/dsh-select-quote/commit/100150bd1c24a1632556c4b6450d523aed476329))
+
 ## [0.4.11](https://github.com/latte03/dsh-select-quote/compare/v0.4.10...v0.4.11) (2026-11-28)
 
 ### Features
