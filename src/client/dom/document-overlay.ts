@@ -314,7 +314,7 @@ export function scrollToDocumentAnnotation(source: DocumentSource): boolean {
   const badge = [...preview.querySelectorAll<HTMLElement>(`[${BADGE_ATTR}]`)].find(
     (element) => element.getAttribute(KEY_ATTR) === key,
   )
-  if (badge === undefined) return true
+  if (badge === undefined) return false
   badge.classList.remove(styles.fileBadgeFlash)
   // Restart the flash when the same source is opened twice in a row.
   void badge.offsetWidth

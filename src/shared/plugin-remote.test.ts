@@ -54,6 +54,11 @@ describe('side-fork prune contract', () => {
     expect(() =>
       pruneSchema.parse({ request: { sessionIds: [], cutoffMs: 1, extra: true } }),
     ).toThrow()
+    expect(() =>
+      pruneSchema.parse({
+        request: { sessionIds: Array.from({ length: 513 }, (_, index) => `session-${index}`), cutoffMs: 1 },
+      }),
+    ).toThrow()
   })
 })
 

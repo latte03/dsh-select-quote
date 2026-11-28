@@ -16,7 +16,7 @@ export default {
   dts: false,
   clean: true,
   deps: {
-    alwaysBundle: [/^zod$/],
-    onlyBundle: [/^zod$/],
+    alwaysBundle: [/^zod(?:\/.*)?$/],
+    onlyBundle: [/^zod(?:\/.*)?$/],
   },
 }

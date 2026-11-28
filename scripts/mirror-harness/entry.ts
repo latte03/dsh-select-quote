@@ -11,7 +11,7 @@ import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
 import { watchAnnotationDirectives } from '../../src/client/dom/decorateAnnotationDirectives.ts'
 import { readDocumentSource } from '../../src/client/dom/document-locator.ts'
-import { refreshDocumentAnnotations, watchDocumentAnnotations } from '../../src/client/dom/document-overlay.ts'
+import { refreshDocumentAnnotations, scrollToDocumentAnnotation, watchDocumentAnnotations } from '../../src/client/dom/document-overlay.ts'
 import { createDocumentPersistence } from '../../src/client/state/document-persistence.ts'
 import {
   removeDocumentAnnotation,
@@ -19,7 +19,9 @@ import {
   syncDocumentAnnotation,
   updateDocumentAnnotationComment,
 } from '../../src/client/state/document-store.ts'
+import { clearAnnotations, getAnnotations, saveAnnotation } from '../../src/client/state/annotation-store.ts'
 import { ensureToolbarStyles } from '../../src/client/styles.ts'
+import { AnnotationPanel } from '../../src/client/composer/AnnotationPanel.tsx'
 import {
   insertInlineQuote,
   readInlineQuoteDraft,
@@ -498,7 +500,22 @@ async function documentOverlay(): Promise<void> {
   await tick()
   check('D8 deleting the ledger entry removes the overlay', fixture.querySelector('[data-dsq-file-overlay]') === null,
     `overlays=${fixture.querySelectorAll('[data-dsq-file-overlay]').length}`)
+  check('D8b locating waits while the target badge is absent',
+    scrollToDocumentAnnotation(source) === false)
 
+  syncDocumentAnnotation({
+    id: 'ann_doc_1',
+    text: 'beta',
+    comment: '文档评论',
+    sources: [{ text: 'beta', document: source }],
+  })
+  refreshDocumentAnnotations()
+  await tick()
+  check('D8c locating succeeds after the lazy badge appears',
+    scrollToDocumentAnnotation(source) === true)
+
+  removeDocumentAnnotation('ann_doc_1')
+  refreshDocumentAnnotations()
   dispose()
   setDocumentPersistence(null)
   fixture.remove()
@@ -832,6 +849,73 @@ async function inlineQuotes(): Promise<void> {
   card.remove()
 }
 
+async function composerSessionIsolation(): Promise<void> {
+  const previousSession = runtime.sessionId
+  const sessionA = 'mirror-composer-a'
+  const sessionB = 'mirror-composer-b'
+  saveAnnotation(sessionA, { text: 'A only' })
+  saveAnnotation(sessionB, { text: 'B only' })
+
+  const useInput = <T,>(selector: (state: { draft: string; draftRev: number }) => T): T =>
+    selector({ draft: 'question', draftRev: 1 })
+  const writes: string[] = []
+  const inputActions = {
+    setDraft(text: string): void { writes.push(text) },
+    captureInsertion() { return { start: 0, end: 8, draftRev: 1 } },
+    insertText(text: string): boolean { writes.push(text); return true },
+  }
+  const host = document.createElement('div')
+  host.setAttribute('data-composer-card', '')
+  const panelMount = document.createElement('div')
+  const editor = document.createElement('div')
+  editor.contentEditable = 'true'
+  const send = document.createElement('button')
+  host.append(panelMount, editor, send)
+  document.body.append(host)
+  const panelRoot = createRoot(panelMount)
+  const renderPanel = (sessionId: string): void => {
+    flushSync(() => {
+      panelRoot.render(createElement(AnnotationPanel, { useInput, inputActions, sessionId }))
+    })
+  }
+
+  runtime.sessionId = sessionA
+  renderPanel(sessionA)
+  await tick()
+  check('C1 composer initially shows its own session', panelMount.textContent?.includes('A only') === true)
+  renderPanel(sessionB)
+  await tick()
+  check('C2 reused composer switches to the new session',
+    panelMount.textContent?.includes('B only') === true && panelMount.textContent?.includes('A only') === false,
+    panelMount.textContent ?? '')
+
+  panelMount.querySelector('button')?.click()
+  await tick()
+  panelMount.querySelector('button')?.click()
+  await tick()
+  check('C3 remove-all clears only the current session',
+    getAnnotations(sessionA).length === 1 && getAnnotations(sessionB).length === 0,
+    `a=${getAnnotations(sessionA).length} b=${getAnnotations(sessionB).length}`)
+
+  saveAnnotation(sessionB, { text: 'B send' })
+  renderPanel(sessionB)
+  await tick()
+  runtime.sessionId = sessionA
+  send.click()
+  await tick()
+  check('C4 sending an embedded composer consumes only its own annotations',
+    getAnnotations(sessionA).length === 1 && getAnnotations(sessionB).length === 0,
+    `a=${getAnnotations(sessionA).length} b=${getAnnotations(sessionB).length}`)
+  check('C5 the sent protocol contains the current session annotation',
+    writes.some((text) => text.includes('B send') && !text.includes('A only')))
+
+  panelRoot.unmount()
+  host.remove()
+  clearAnnotations(sessionA)
+  clearAnnotations(sessionB)
+  runtime.sessionId = previousSession
+}
+
 function report(): void {
   const failed = results.filter(r => !r.ok)
   ;(window as unknown as Record<string, unknown>).__mirrorResults = {
@@ -862,6 +946,7 @@ async function main(): Promise<void> {
     ['directiveAlias', directiveAlias],
     ['previewAnchors', previewAnchors],
     ['documentOverlay', documentOverlay],
+    ['composerSessionIsolation', composerSessionIsolation],
     ['inlineQuotes', inlineQuotes],
   ] as const) {
     try {

@@ -126,14 +126,14 @@ export function AnnotationPanel({
   const seenSelfWrite = useRef(0)
 
   const sync = useCallback(() => {
-    setItems(getAnnotations(sessionId))
+    setItems(getAnnotations(sessionRef.current))
   }, [])
 
   useEffect(() => {
     bindAnnotationSession(sessionId)
   }, [sessionId])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     ensureToolbarStyles()
     sync()
     return subscribeAnnotations(sync)
@@ -232,12 +232,12 @@ export function AnnotationPanel({
   }, [items, inline.active])
 
   const onRemoveAll = useCallback(() => {
-    clearAnnotations(sessionId, 'discarded')
+    clearAnnotations(sessionRef.current, 'discarded')
     setItems(EMPTY)
   }, [])
 
   const dropIfEmpty = useCallback(() => {
-    setItems(getAnnotations(sessionId))
+    setItems(getAnnotations(sessionRef.current))
   }, [])
 
   const onItemSelect = useCallback((index: number, item: AnnotationSummaryItem) => {
@@ -249,21 +249,23 @@ export function AnnotationPanel({
   }, [])
 
   const onItemRemove = useCallback((_index: number, item: AnnotationSummaryItem) => {
+    const currentSessionId = sessionRef.current
     if (item.id) {
-      removeAnnotation(sessionId, item.id)
+      removeAnnotation(currentSessionId, item.id)
     } else {
       // Fallback: drop by text match.
-      const current = getAnnotations(sessionId)
+      const current = getAnnotations(currentSessionId)
       const hit = current.find((entry) => entry.text === item.text)
-      if (hit) removeAnnotation(sessionId, hit.id)
+      if (hit) removeAnnotation(currentSessionId, hit.id)
     }
     dropIfEmpty()
   }, [dropIfEmpty])
 
   const onItemEdit = useCallback((_index: number, item: AnnotationSummaryItem, comment: string) => {
-    const id = item.id ?? getAnnotations(sessionId).find((entry) => entry.text === item.text)?.id
+    const currentSessionId = sessionRef.current
+    const id = item.id ?? getAnnotations(currentSessionId).find((entry) => entry.text === item.text)?.id
     if (!id) return
-    updateAnnotationComment(sessionId, id, comment)
+    updateAnnotationComment(currentSessionId, id, comment)
     sync()
   }, [sync])
 
@@ -280,7 +282,7 @@ export function AnnotationPanel({
       showToast(t('handoff.archived', { title: live }))
       return
     }
-    const entry = getAnnotations(sessionId).find((candidate) => candidate.id === item.id)
+    const entry = getAnnotations(sessionRef.current).find((candidate) => candidate.id === item.id)
     const handoffId = origin.handoffId ?? entry?.origin?.handoffId
     openSourceAndLocate({
       sessionId: origin.sessionId,

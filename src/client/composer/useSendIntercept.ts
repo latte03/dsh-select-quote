@@ -45,7 +45,7 @@ export function useSendIntercept({
     if (itemCount === 0) return
 
     const inject = (): void => {
-      const current = getAnnotations()
+      const current = getAnnotations(sessionId)
       if (current.length === 0) return
       if (foldingRef !== undefined) foldingRef.current = true
       onSelfWrite()

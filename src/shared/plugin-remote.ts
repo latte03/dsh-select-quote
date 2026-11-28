@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import * as z from 'zod/mini'
 import { createRemoteInfo } from './remote-info.ts'
 import { PACKAGE_NAME } from './identity.ts'
 
@@ -53,8 +53,8 @@ export type TranslateStreamEvent =
   | { readonly type: 'done'; readonly text: string }
 
 const translateRouteShape = () => ({
-  provider: z.string().optional(),
-  model: z.string().optional(),
+  provider: z.optional(z.string()),
+  model: z.optional(z.string()),
 })
 
 const translateRequestSchema = () =>
@@ -88,7 +88,7 @@ const translateJsonSchema = (additionalProperties: boolean) => ({
 })
 
 const pruneRequestShape = () => ({
-  sessionIds: z.array(z.string()).max(512),
+  sessionIds: z.array(z.string()).check(z.maxLength(512)),
   cutoffMs: z.number(),
 })
 
@@ -202,8 +202,8 @@ export function createPluginRemote() {
             create: () =>
               z.object({
                 type: z.string(),
-                text: z.string().optional(),
-                active: z.boolean().optional(),
+                text: z.optional(z.string()),
+                active: z.optional(z.boolean()),
               }),
             description: 'streamed translation events.',
             jsonSchema: {

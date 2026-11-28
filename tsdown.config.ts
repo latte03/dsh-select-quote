@@ -15,7 +15,7 @@ export default {
   // Bundled, not required at runtime: the browser module table only carries
   // platform seeds and package factories, so `require('zod')` would miss.
   deps: {
-    alwaysBundle: [/^zod$/],
-    onlyBundle: [/^zod$/],
+    alwaysBundle: [/^zod(?:\/.*)?$/],
+    onlyBundle: [/^zod(?:\/.*)?$/],
   },
 }
