@@ -11,6 +11,8 @@ import {
 import {
   hasAnyButton,
   normalizeConfig,
+  translateModelChoice,
+  translateRouteFields,
   type AnnotationStyle,
   normalizeRetentionDays,
   type ButtonSwitch,
@@ -23,7 +25,6 @@ import {
 import { t as translate } from '../i18n.ts'
 import { createGlobalModelDirectory } from '../model/globalDirectory.ts'
 import { ModelSelect } from '../model/ModelSelect.tsx'
-import type { ModelChoice } from '../model/types.ts'
 import { runtime } from '../runtime.ts'
 import { LanguageMenu } from '../selection/LanguageMenu.tsx'
 import { mergeHostSurfaceWarning } from '../selection/host-pill.ts'
@@ -202,10 +203,7 @@ function ConfigSection({
       }),
     [],
   )
-  const translateModel: ModelChoice | null =
-    current.translateProvider.length > 0 && current.translateModel.length > 0
-      ? { provider: current.translateProvider, model: current.translateModel }
-      : null
+  const translateModel = translateModelChoice(current)
 
   const [prompt, setPrompt] = useState(current.translatePrompt)
   const promptFocused = useRef(false)
@@ -407,11 +405,14 @@ function ConfigSection({
                 directory={catalogue}
                 value={translateModel}
                 onChange={(choice) => {
-                  // Two fields, two revisions; a partial write normalizes back to
-                  // "follow the conversation" instead of pairing a wrong route.
+                  // Three fields, three revisions; a partial write still
+                  // normalizes to a valid route (a missing effort means the
+                  // provider default) instead of pairing a wrong one.
+                  const fields = translateRouteFields(choice)
                   void (async () => {
-                    await form.set('translateProvider', choice?.provider ?? '')
-                    await form.set('translateModel', choice?.model ?? '')
+                    await form.set('translateProvider', fields.translateProvider)
+                    await form.set('translateModel', fields.translateModel)
+                    await form.set('translateReasoningEffort', fields.translateReasoningEffort)
                   })()
                 }}
               />

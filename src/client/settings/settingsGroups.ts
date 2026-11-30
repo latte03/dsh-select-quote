@@ -50,13 +50,14 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
   {
     id: 'translate',
     labelKey: 'settings.groupTranslate',
-    // The model picker writes two fields but is one row; both are listed so
+    // The model picker writes three fields but is one row; all are listed so
     // coverage stays exact.
     fields: [
       'translateTarget',
       'translateHideSameLanguage',
       'translateProvider',
       'translateModel',
+      'translateReasoningEffort',
       'translatePrompt',
     ],
   },

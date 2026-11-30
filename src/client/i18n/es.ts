@@ -50,7 +50,7 @@ export const es: LocaleDict = {
   'settings.translateHideSameLanguage': 'Ocultar Traducir si ya está en el idioma de destino',
   'settings.translateHideSameLanguageHint': 'Automático toma el idioma de la interfaz como destino; las selecciones que ya están en él no muestran Traducir.',
   'settings.translateModel': 'Modelo de traducción',
-  'settings.translateModelHint': 'Sigue la conversación actual por defecto; también puedes elegir uno más rápido.',
+  'settings.translateModelHint': 'Sigue la conversación actual por defecto; también puedes elegir un modelo más rápido y su nivel de razonamiento.',
   'settings.translatePrompt': 'Instrucción personalizada',
   'settings.translatePromptHint': 'Déjala vacía para usar la instrucción integrada; {target} se sustituye por el idioma de destino.',
 

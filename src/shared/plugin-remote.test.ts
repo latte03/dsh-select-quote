@@ -72,14 +72,23 @@ describe('translate request schema', () => {
     expect(translateSchema.parse(base)).toMatchObject({ request: { target: 'zh' } })
   })
 
-  it('keeps an explicit route', () => {
+  it('keeps an explicit route and its reasoning effort', () => {
     expect(
       translateSchema.parse({
         ...base,
-        request: { ...base.request, provider: 'deepseek-account', model: 'deepseek-v4-flash' },
+        request: {
+          ...base.request,
+          provider: 'deepseek-account',
+          model: 'deepseek-v4-flash',
+          reasoningEffort: 'low',
+        },
       }),
     ).toMatchObject({
-      request: { provider: 'deepseek-account', model: 'deepseek-v4-flash' },
+      request: {
+        provider: 'deepseek-account',
+        model: 'deepseek-v4-flash',
+        reasoningEffort: 'low',
+      },
     })
   })
 

@@ -19,6 +19,8 @@ export interface TranslateCacheKey {
   /** Empty follows the conversation's route; part of the key either way. */
   readonly provider: string
   readonly model: string
+  /** Explicit effort for that route; empty keeps the Host's prefer-off policy. */
+  readonly reasoningEffort: string
   /** Fully resolved system prompt, after `{target}` substitution. */
   readonly prompt: string
   readonly sessionId: string
@@ -31,6 +33,7 @@ function cacheId(key: TranslateCacheKey): string {
     key.sessionId,
     key.provider,
     key.model,
+    key.reasoningEffort,
     key.target,
     key.prompt,
     key.text,

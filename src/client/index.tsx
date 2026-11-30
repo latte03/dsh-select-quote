@@ -104,6 +104,7 @@ interface TranslateRemoteApi {
       prompt: string
       provider?: string
       model?: string
+      reasoningEffort?: string
     },
     signal?: AbortSignal,
   ): AsyncIterable<unknown>
@@ -589,13 +590,20 @@ function applyBody(ctx: Context): void {
             const config = getConfig()
             const provider = config.translateProvider.trim()
             const model = config.translateModel.trim()
+            const reasoningEffort = config.translateReasoningEffort.trim()
             const stream = translateApi.translate(
               sessionId,
               {
                 text: snapshot.text,
                 target,
                 prompt: resolveTranslatePrompt(config.translatePrompt, target),
-                ...(provider.length > 0 && model.length > 0 ? { provider, model } : {}),
+                ...(provider.length > 0 && model.length > 0
+                  ? {
+                      provider,
+                      model,
+                      ...(reasoningEffort.length > 0 ? { reasoningEffort } : {}),
+                    }
+                  : {}),
               },
               signal,
             )

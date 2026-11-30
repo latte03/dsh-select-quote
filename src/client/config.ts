@@ -34,6 +34,7 @@ export type CountAnimation = 'none' | 'subtle' | 'dots'
 export type AnnotationStyle = 'card' | 'quote'
 
 import { isTranslateTarget, type TranslateTarget } from './translate.ts'
+import type { ModelChoice } from './model/types.ts'
 
 /** Translation target: `auto` follows the UI language per selection. */
 export type { TranslateTarget }
@@ -80,6 +81,12 @@ export interface SelectQuoteConfig {
   /** Empty provider+model pair follows the conversation's own route. */
   translateProvider: string
   translateModel: string
+  /**
+   * Reasoning effort for the explicit translate route; empty keeps the Host's
+   * built-in prefer-off policy. Stored beside the route rather than inside it
+   * because the Host config is a flat string-map.
+   */
+  translateReasoningEffort: string
   /** Empty prompt uses the built-in translator instructions. */
   translatePrompt: string
 }
@@ -105,6 +112,7 @@ export const DEFAULT_CONFIG: Readonly<SelectQuoteConfig> = Object.freeze({
   translateHideSameLanguage: false,
   translateProvider: '',
   translateModel: '',
+  translateReasoningEffort: '',
   translatePrompt: '',
 })
 
@@ -230,10 +238,52 @@ export function normalizeConfig(value: unknown): SelectQuoteConfig {
       typeof record.translateModel === 'string'
         ? record.translateModel
         : DEFAULT_CONFIG.translateModel,
+    translateReasoningEffort:
+      typeof record.translateReasoningEffort === 'string'
+        ? record.translateReasoningEffort
+        : DEFAULT_CONFIG.translateReasoningEffort,
     translatePrompt:
       typeof record.translatePrompt === 'string'
         ? record.translatePrompt
         : DEFAULT_CONFIG.translatePrompt,
+  }
+}
+
+/**
+ * The settings row's model value.
+ *
+ * The Host config stores the route and its effort as three flat strings, while
+ * the picker speaks one `ModelChoice`; dropping the effort here is what made
+ * every pick snap back to the provider default (issue #16).
+ */
+export function translateModelChoice(
+  config: Pick<
+    SelectQuoteConfig,
+    'translateProvider' | 'translateModel' | 'translateReasoningEffort'
+  >,
+): ModelChoice | null {
+  if (config.translateProvider.length === 0 || config.translateModel.length === 0) return null
+  const effort = config.translateReasoningEffort
+  return effort.length > 0
+    ? {
+        provider: config.translateProvider,
+        model: config.translateModel,
+        reasoningEffort: effort,
+      }
+    : { provider: config.translateProvider, model: config.translateModel }
+}
+
+/** Field writes for one picker decision; all three fields change together. */
+export function translateRouteFields(
+  choice: ModelChoice | null,
+): Pick<
+  SelectQuoteConfig,
+  'translateProvider' | 'translateModel' | 'translateReasoningEffort'
+> {
+  return {
+    translateProvider: choice?.provider ?? '',
+    translateModel: choice?.model ?? '',
+    translateReasoningEffort: choice?.reasoningEffort ?? '',
   }
 }
 

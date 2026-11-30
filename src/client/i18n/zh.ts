@@ -50,7 +50,7 @@ export const zh: LocaleDict = {
   'settings.translateHideSameLanguage': '已是目标语言时隐藏翻译',
   'settings.translateHideSameLanguageHint': '自动目标按界面语言判断；选中的文字与目标语言一致时，工具条和右键菜单不再显示「翻译」。',
   'settings.translateModel': '翻译模型',
-  'settings.translateModelHint': '默认跟随当前对话，可以换一个更快的模型。',
+  'settings.translateModelHint': '默认跟随当前对话；可以换一个更快的模型，并单独指定推理档位。',
   'settings.translatePrompt': '自定义提示词',
   'settings.translatePromptHint': '留空使用内置提示；{target} 会替换为目标语言。',
 

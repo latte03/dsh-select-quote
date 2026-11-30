@@ -50,7 +50,7 @@ export const ja: LocaleDict = {
   'settings.translateHideSameLanguage': '翻訳先と同じ言語なら翻訳を隠す',
   'settings.translateHideSameLanguageHint': '自動では画面の言語を翻訳先とみなし、一致する選択範囲では「翻訳」を表示しません。',
   'settings.translateModel': '翻訳モデル',
-  'settings.translateModelHint': '既定では現在の会話に合わせます。より速いモデルも選べます。',
+  'settings.translateModelHint': '既定では現在の会話に合わせます。より速いモデルと推論レベルもここで選べます。',
   'settings.translatePrompt': 'カスタムプロンプト',
   'settings.translatePromptHint': '空欄なら組み込みのプロンプトを使います。{target} は翻訳先の言語に置き換わります。',
 

@@ -12,6 +12,7 @@ const base: TranslateCacheKey = {
   target: 'zh',
   provider: '',
   model: '',
+  reasoningEffort: '',
   prompt: 'Translate into Simplified Chinese.',
   sessionId: 'session-main',
 }
@@ -32,6 +33,7 @@ describe('translate cache', () => {
     expect(readTranslation({ ...base, target: 'ja' })).toBeUndefined()
     expect(readTranslation({ ...base, provider: 'deepseek' })).toBeUndefined()
     expect(readTranslation({ ...base, model: 'fast' })).toBeUndefined()
+    expect(readTranslation({ ...base, reasoningEffort: 'low' })).toBeUndefined()
     expect(readTranslation({ ...base, prompt: 'Translate literally.' })).toBeUndefined()
     expect(readTranslation({ ...base, sessionId: 'session-other' })).toBeUndefined()
   })

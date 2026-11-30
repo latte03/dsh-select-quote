@@ -8,6 +8,8 @@ import {
   publishConfig,
   resolveTriggers,
   subscribeConfig,
+  translateModelChoice,
+  translateRouteFields,
   type ConfigFormSource,
   type SelectQuoteConfig,
 } from './config.ts'
@@ -38,6 +40,7 @@ describe('normalizeConfig', () => {
       translateHideSameLanguage: false,
       translateProvider: '',
       translateModel: '',
+      translateReasoningEffort: '',
       translatePrompt: '',
     })
     expect(normalizeConfig({ shortcut: true })).toEqual({
@@ -58,6 +61,7 @@ describe('normalizeConfig', () => {
       translateHideSameLanguage: false,
       translateProvider: '',
       translateModel: '',
+      translateReasoningEffort: '',
       translatePrompt: '',
     })
   })
@@ -197,20 +201,75 @@ describe('normalizeConfig', () => {
     const config = normalizeConfig({
       translateProvider: 'deepseek-account',
       translateModel: 'deepseek-v4-pro',
+      translateReasoningEffort: 'high',
       translatePrompt: 'Translate into {target}.',
     })
     expect(config.translateProvider).toBe('deepseek-account')
     expect(config.translateModel).toBe('deepseek-v4-pro')
+    expect(config.translateReasoningEffort).toBe('high')
     expect(config.translatePrompt).toBe('Translate into {target}.')
 
     const malformed = normalizeConfig({
       translateProvider: 7,
       translateModel: null,
+      translateReasoningEffort: false,
       translatePrompt: ['x'],
     })
     expect(malformed.translateProvider).toBe('')
     expect(malformed.translateModel).toBe('')
+    expect(malformed.translateReasoningEffort).toBe('')
     expect(malformed.translatePrompt).toBe('')
+  })
+})
+
+describe('translate route fields', () => {
+  it('carries the stored effort into the picker value', () => {
+    expect(
+      translateModelChoice({
+        translateProvider: 'deepseek-account',
+        translateModel: 'deepseek-v4-pro',
+        translateReasoningEffort: 'low',
+      }),
+    ).toEqual({
+      provider: 'deepseek-account',
+      model: 'deepseek-v4-pro',
+      reasoningEffort: 'low',
+    })
+    // Empty effort is the provider default, not a literal choice.
+    expect(
+      translateModelChoice({
+        translateProvider: 'deepseek-account',
+        translateModel: 'deepseek-v4-pro',
+        translateReasoningEffort: '',
+      }),
+    ).toEqual({ provider: 'deepseek-account', model: 'deepseek-v4-pro' })
+    // Half a route follows the conversation, so an effort alone is not a pick.
+    expect(
+      translateModelChoice({
+        translateProvider: '',
+        translateModel: 'deepseek-v4-pro',
+        translateReasoningEffort: 'low',
+      }),
+    ).toBeNull()
+  })
+
+  it('writes all three fields for one picker decision', () => {
+    expect(
+      translateRouteFields({
+        provider: 'deepseek-account',
+        model: 'deepseek-v4-pro',
+        reasoningEffort: 'high',
+      }),
+    ).toEqual({
+      translateProvider: 'deepseek-account',
+      translateModel: 'deepseek-v4-pro',
+      translateReasoningEffort: 'high',
+    })
+    expect(translateRouteFields(null)).toEqual({
+      translateProvider: '',
+      translateModel: '',
+      translateReasoningEffort: '',
+    })
   })
 })
 
@@ -252,6 +311,7 @@ describe('publishConfig', () => {
     translateHideSameLanguage: true,
     translateProvider: 'p',
     translateModel: 'm',
+    translateReasoningEffort: 'low',
     translatePrompt: 'x',
   }
 

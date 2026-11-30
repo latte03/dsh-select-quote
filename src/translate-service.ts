@@ -14,9 +14,11 @@ import {
  * context: the model receives exactly the system prompt plus the selected
  * passage.
  *
- * Thinking is requested off. A route that cannot disable it keeps its own
- * default; the stream then announces `thinking` so the popover can show a
- * reasoning loader instead of a frozen spinner.
+ * Thinking is requested off by default. A route that cannot disable it keeps
+ * its own default; the stream then announces `thinking` so the popover can show
+ * a reasoning loader instead of a frozen spinner. When the user configured an
+ * effort for the route, that level is sent verbatim and a rejection is raised
+ * to the popover instead of silently degrading to the model default.
  */
 
 const REMOTE_METHOD_DESCRIPTOR = '@deepseek-ai/dsh-typert-protocol/remote-methods'
@@ -93,6 +95,8 @@ export interface TranslateRequest {
   readonly prompt: string
   readonly provider?: string
   readonly model?: string
+  /** Explicit thinking level for the chosen route; absent keeps the prefer-off policy. */
+  readonly reasoningEffort?: string
 }
 
 export class SelectQuoteTranslate extends Service {
@@ -296,13 +300,29 @@ export class SelectQuoteTranslate extends Service {
   }
 }
 
-/** Prefer disabled thinking; fall back to the provider default when rejected. */
+/** Prefer disabled thinking; a configured effort wins and never falls back. */
 async function prepareCall(
   llm: LlmService,
-  route: { provider: string; model: string },
+  route: { provider: string; model: string; reasoningEffort?: string },
   signal: AbortSignal,
   log: Logger | undefined,
 ): Promise<PreparedCall> {
+  const explicit = route.reasoningEffort
+  if (explicit !== undefined && explicit.length > 0) {
+    try {
+      return await llm.prepareCall(
+        { provider: route.provider, model: route.model, reasoningEffort: explicit },
+        signal,
+      )
+    } catch (error) {
+      signal.throwIfAborted()
+      // A chosen effort that the provider rejects must reach the popover:
+      // silently running at the model default is slower and billed.
+      throw new Error(
+        `the configured reasoning effort "${explicit}" was rejected by ${route.provider}/${route.model}: ${describe(error)}`,
+      )
+    }
+  }
   try {
     return await llm.prepareCall(
       { provider: route.provider, model: route.model, reasoningEffort: 'off' },
@@ -316,7 +336,7 @@ async function prepareCall(
       route.model,
       describe(error),
     )
-    return llm.prepareCall(route, signal)
+    return llm.prepareCall({ provider: route.provider, model: route.model }, signal)
   }
 }
 
@@ -325,9 +345,14 @@ function resolveRoute(
   agent: LiveAgent,
   request: TranslateRequest,
   services: HostServices,
-): { provider: string; model: string } | undefined {
+): { provider: string; model: string; reasoningEffort?: string } | undefined {
   if (request.provider !== undefined && request.model !== undefined) {
-    return { provider: request.provider, model: request.model }
+    const effort = request.reasoningEffort?.trim() ?? ''
+    return {
+      provider: request.provider,
+      model: request.model,
+      ...(effort.length > 0 ? { reasoningEffort: effort } : {}),
+    }
   }
   const live = agent.options
   if (live?.provider !== undefined && live.model !== undefined) {

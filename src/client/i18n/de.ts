@@ -50,7 +50,7 @@ export const de: LocaleDict = {
   'settings.translateHideSameLanguage': 'Übersetzen ausblenden, wenn bereits in der Zielsprache',
   'settings.translateHideSameLanguageHint': 'Bei Automatisch gilt die Oberflächensprache als Ziel; markierter Text in dieser Sprache zeigt Übersetzen nicht mehr.',
   'settings.translateModel': 'Übersetzungsmodell',
-  'settings.translateModelHint': 'Folgt standardmäßig dem aktuellen Gespräch; ein schnelleres Modell geht auch.',
+  'settings.translateModelHint': 'Folgt standardmäßig dem aktuellen Gespräch; ein schnelleres Modell und dessen Denkstufe lassen sich hier wählen.',
   'settings.translatePrompt': 'Eigene Anweisung',
   'settings.translatePromptHint': 'Leer lassen für die eingebaute Anweisung; {target} wird durch die Zielsprache ersetzt.',
 

@@ -50,7 +50,7 @@ export const ru: LocaleDict = {
   'settings.translateHideSameLanguage': 'Скрывать «Перевести», если текст уже на целевом языке',
   'settings.translateHideSameLanguageHint': 'В режиме «Автоматически» целевым считается язык интерфейса; для выделенного текста на нём кнопка перевода не показывается.',
   'settings.translateModel': 'Модель перевода',
-  'settings.translateModelHint': 'По умолчанию используется модель текущего диалога; можно выбрать более быструю.',
+  'settings.translateModelHint': 'По умолчанию используется модель текущего диалога; здесь можно выбрать более быструю модель и уровень рассуждений.',
   'settings.translatePrompt': 'Свои инструкции',
   'settings.translatePromptHint': 'Оставьте поле пустым, чтобы использовать встроенную инструкцию; {target} заменяется на целевой язык.',
 

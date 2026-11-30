@@ -85,6 +85,7 @@ export function useTranslatePopover(input: TranslatePopoverInput) {
         target: nextTarget,
         provider: settings.translateProvider.trim(),
         model: settings.translateModel.trim(),
+        reasoningEffort: settings.translateReasoningEffort.trim(),
         prompt: resolveTranslatePrompt(settings.translatePrompt, nextTarget),
         sessionId: sessionId ?? '',
       }

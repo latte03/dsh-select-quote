@@ -55,6 +55,7 @@ export type TranslateStreamEvent =
 const translateRouteShape = () => ({
   provider: z.optional(z.string()),
   model: z.optional(z.string()),
+  reasoningEffort: z.optional(z.string()),
 })
 
 const translateRequestSchema = () =>
@@ -82,6 +83,7 @@ const translateJsonSchema = (additionalProperties: boolean) => ({
     prompt: { type: 'string' },
     provider: { type: 'string' },
     model: { type: 'string' },
+    reasoningEffort: { type: 'string' },
   },
   required: ['text', 'target', 'prompt'],
   additionalProperties,

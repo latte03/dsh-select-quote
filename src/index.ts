@@ -37,6 +37,8 @@ export interface Config {
   translateHideSameLanguage: Volatile<boolean>
   translateProvider: Volatile<string>
   translateModel: Volatile<string>
+  /** Empty keeps the built-in prefer-off policy; any other value is used verbatim. */
+  translateReasoningEffort: Volatile<string>
   translatePrompt: Volatile<string>
 }
 
@@ -70,6 +72,7 @@ export const Config = z.object({
   translateHideSameLanguage: z.boolean().default(false).volatile(),
   translateProvider: z.string().default('').volatile(),
   translateModel: z.string().default('').volatile(),
+  translateReasoningEffort: z.string().default('').volatile(),
   translatePrompt: z.string().default('').volatile(),
 })
 

@@ -50,7 +50,7 @@ export const en: LocaleDict = {
   'settings.translateHideSameLanguage': 'Hide translate when already in the target language',
   'settings.translateHideSameLanguageHint': 'Automatic counts the interface language as the target; selections already in it no longer offer Translate.',
   'settings.translateModel': 'Translation model',
-  'settings.translateModelHint': 'Follows the current conversation by default; a faster model works too.',
+  'settings.translateModelHint': 'Follows the current conversation by default; a faster model and its reasoning effort can be picked here.',
   'settings.translatePrompt': 'Custom prompt',
   'settings.translatePromptHint': 'Leave empty for the built-in prompt; {target} becomes the target language.',
 
