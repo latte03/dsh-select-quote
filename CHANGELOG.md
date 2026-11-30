@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.4.13](https://github.com/latte03/dsh-select-quote/compare/v0.4.12...v0.4.13) (2026-11-30)
+
+### Bug Fixes
+
+* 翻译支持指定推理档位 ([1c1e2c3](https://github.com/latte03/dsh-select-quote/commit/1c1e2c3445ee0603f476d8a5f7772c0d737c89e0)), closes [#16](https://github.com/latte03/dsh-select-quote/issues/16)
+
 ## [0.4.12](https://github.com/latte03/dsh-select-quote/compare/v0.4.11...v0.4.12) (2026-11-28)
 
 ### Bug Fixes
