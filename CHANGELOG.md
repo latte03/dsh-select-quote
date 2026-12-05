@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.4.14](https://github.com/latte03/dsh-select-quote/compare/v0.4.13...v0.4.14) (2026-12-05)
+
+### Bug Fixes
+
+* 原生引文模式下发送后引用丢失 ([8005476](https://github.com/latte03/dsh-select-quote/commit/8005476820ae01071c7af201f155b8003890cc67))
+
 ## [0.4.13](https://github.com/latte03/dsh-select-quote/compare/v0.4.12...v0.4.13) (2026-11-30)
 
 ### Bug Fixes
