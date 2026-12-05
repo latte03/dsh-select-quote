@@ -23,6 +23,8 @@ interface InlineQuotesInput {
   readonly style: AnnotationStyle
   readonly actions: InputActionsFace
   readonly sessionId?: string
+  /** True while the protocol block folded at the send gesture may still be in the editor. */
+  readonly foldingRef?: MutableRefObject<boolean>
   readonly onRemove: (id: string) => void
 }
 
@@ -33,10 +35,13 @@ export function useInlineQuotes({
   style,
   actions,
   sessionId,
+  foldingRef,
   onRemove,
-}: InlineQuotesInput): { active: boolean; unavailable: boolean } {
+}: InlineQuotesInput): { active: boolean; unavailable: boolean; cardRef: MutableRefObject<HTMLElement | null> } {
   const [unavailable, setUnavailable] = useState(false)
   const nodesRef = useRef(new Map<string, HTMLElement>())
+  /** The composer card the last pass worked on; outlives a panel that renders nothing. */
+  const cardRef = useRef<HTMLElement | null>(null)
   const queueRef = useRef(Promise.resolve())
   const mountedRef = useRef(true)
   const sessionRef = useRef(sessionId)
@@ -57,6 +62,7 @@ export function useInlineQuotes({
       const card = root === null ? null : composerCardOf(root)
       const owner = card ?? firstNode?.closest<HTMLElement>('[data-composer-card]') ?? null
       if (owner === null) return
+      cardRef.current = owner
 
       const removeAll = (): void => {
         for (const node of nodesRef.current.values()) removeInlineQuote(node)
@@ -105,11 +111,15 @@ export function useInlineQuotes({
       }
 
       setUnavailable(false)
-      const wanted = new Set(items.map((item) => item.id))
-      for (const [id, node] of nodesRef.current) {
-        if (wanted.has(id)) continue
-        removeInlineQuote(node)
-        nodesRef.current.delete(id)
+      // A fold in flight owns the editor: clearing the pending list is not a
+      // request to delete the quotes that were just folded into the message.
+      if (!foldingRef?.current) {
+        const wanted = new Set(items.map((item) => item.id))
+        for (const [id, node] of nodesRef.current) {
+          if (wanted.has(id)) continue
+          removeInlineQuote(node)
+          nodesRef.current.delete(id)
+        }
       }
 
       for (const [index, item] of items.entries()) {
@@ -143,5 +153,5 @@ export function useInlineQuotes({
     })
   }, [rootRef, style, unavailable, onRemove, items.length])
 
-  return { active: style === 'quote' && !unavailable, unavailable }
+  return { active: style === 'quote' && !unavailable, unavailable, cardRef }
 }

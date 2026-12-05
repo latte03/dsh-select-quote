@@ -31,11 +31,11 @@ import {
   readComposedDraft,
 } from '../protocol/annotation-protocol.ts'
 import { AnnotationSummary, type AnnotationSummaryItem } from '../ui/AnnotationCardView.tsx'
-import { reconcileDraftMarker } from './useDraftMarker.ts'
+import { planDraftMarker } from './useDraftMarker.ts'
 import { writeDraft, type InputActionsFace } from './draft-write.ts'
 import { useSendIntercept } from './useSendIntercept.ts'
 import { useInlineQuotes } from './useInlineQuotes.ts'
-import { readInlineQuoteDraft } from './inline-quotes.ts'
+import { readInlineQuoteDraft, removeDraftMarkerText } from './inline-quotes.ts'
 
 export interface AnnotationPanelProps {
   useInput: <T>(selector: (state: { draft: string; draftRev: number }) => T) => T
@@ -167,21 +167,6 @@ export function AnnotationPanel({
     setDraft(restored.rest)
   }, [draft, sessionId, setDraft, composing])
 
-  // Keep the draft non-empty while annotations are pending, so the Host's send
-  // button and Enter stay available for an annotation-only message. The marker
-  // is invisible and the submit path strips it; the user-text rule hides the
-  // protocol block, and the stylesheet hides the resulting empty bubble.
-  //
-  // When the last annotation is removed, the marker goes too. Real words are
-  // never touched. Never write while an IME composition is in flight: the host
-  // store's draft goes transiently empty when composition starts, and a
-  // programmatic write at that moment replaces the editor content.
-  useEffect(() => {
-    if (composing.current) return
-    const next = reconcileDraftMarker(draft, items.length)
-    if (next !== null && next !== draft) setDraft(next)
-  }, [draft, items.length, setDraft, composing])
-
   const onInlineRemove = useCallback((id: string) => {
     removeAnnotation(sessionId, id)
     sync()
@@ -193,8 +178,42 @@ export function AnnotationPanel({
     style: annotationStyle,
     actions: inputActions,
     ...(sessionId === undefined ? {} : { sessionId }),
+    foldingRef,
     onRemove: onInlineRemove,
   })
+
+  /** Delete a marker the card style left behind without rebuilding the editor. */
+  const stripMarker = useCallback((): void => {
+    // A panel with nothing pending renders no root, so fall back to the card
+    // the quote sync last worked on.
+    const card = stackRef.current === null ? inline.cardRef.current : composerCardOf(stackRef.current)
+    if (card === null) return
+    selfWrites.current += 1
+    void removeDraftMarkerText(card, actionsRef.current)
+  }, [inline.cardRef])
+
+  // Keep the draft non-empty while annotations are pending, so the Host's send
+  // button and Enter stay available for an annotation-only message. The marker
+  // is invisible and the submit path strips it; the user-text rule hides the
+  // protocol block, and the stylesheet hides the resulting empty bubble.
+  //
+  // When the last annotation is removed, the marker goes too. Real words are
+  // never touched. Never write while an IME composition is in flight: the host
+  // store's draft goes transiently empty when composition starts, and a
+  // programmatic write at that moment replaces the editor content.
+  //
+  // A Host rewrite drops every quote node, so with native quotes the marker is
+  // never added and an inherited one is deleted in place; once the protocol
+  // block is folded the draft is the message being serialized and is left alone.
+  useEffect(() => {
+    if (composing.current) return
+    const plan = planDraftMarker(draft, items.length, {
+      nativeQuotes: inline.active,
+      folding: foldingRef.current,
+    })
+    if (plan.kind === 'rewrite') setDraft(plan.text)
+    else if (plan.kind === 'strip') stripMarker()
+  }, [draft, items.length, setDraft, composing, inline.active, stripMarker])
 
   useSendIntercept({
     itemCount: items.length,

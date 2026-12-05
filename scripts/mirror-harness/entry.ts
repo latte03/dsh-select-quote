@@ -22,6 +22,9 @@ import {
 import { clearAnnotations, getAnnotations, saveAnnotation } from '../../src/client/state/annotation-store.ts'
 import { ensureToolbarStyles } from '../../src/client/styles.ts'
 import { AnnotationPanel } from '../../src/client/composer/AnnotationPanel.tsx'
+import type { InputActionsFace } from '../../src/client/composer/draft-write.ts'
+import { getConfig, publishConfig } from '../../src/client/config.ts'
+import { DRAFT_MARKER } from '../../src/client/protocol/quote-protocol.ts'
 import {
   insertInlineQuote,
   readInlineQuoteDraft,
@@ -916,6 +919,240 @@ async function composerSessionIsolation(): Promise<void> {
   runtime.sessionId = previousSession
 }
 
+interface ComposerLeaf {
+  readonly node: Text | null
+  readonly start: number
+  /** Detect-projection width: one character for a quote. */
+  readonly length: number
+  /** Clipboard projection: a quote expands to its Markdown blockquote. */
+  readonly text: string
+}
+
+/**
+ * A Lexical-like composer for the send gesture. Quote nodes are atomic (one
+ * detect character, a Markdown clipboard projection), `insertText` edits in
+ * place, and `setDraft` rebuilds the paragraph as plain text — which is how
+ * the real Host drops every quote node.
+ */
+function nativeComposer(initial: string): {
+  host: HTMLElement
+  panelMount: HTMLElement
+  send: HTMLElement
+  inputActions: InputActionsFace
+  useInput: <T>(selector: (state: { draft: string; draftRev: number }) => T) => T
+  quotes: () => number
+  draft: () => string
+  rewrites: string[]
+  type: (text: string) => void
+} {
+  const host = document.createElement('div')
+  host.setAttribute('data-composer-card', '')
+  const panelMount = document.createElement('div')
+  const editor = document.createElement('div')
+  editor.setAttribute('data-composer-input', '')
+  editor.contentEditable = 'true'
+  const paragraph = document.createElement('p')
+  if (initial !== '') paragraph.append(document.createTextNode(initial))
+  editor.append(paragraph)
+  const send = document.createElement('button')
+  send.textContent = '发送消息'
+  host.append(panelMount, editor, send)
+  document.body.append(host)
+  let rev = 1
+  /** The text node a captured range selection lives in. */
+  let borrowed: Text | null = null
+  const rewrites: string[] = []
+  const leaves = (): ComposerLeaf[] => {
+    const out: ComposerLeaf[] = []
+    const walk = (parent: Node): void => {
+      for (const child of parent.childNodes) {
+        const start = out.reduce((sum, leaf) => sum + leaf.length, 0)
+        if (child instanceof Text) {
+          out.push({ node: child, start, length: child.data.length, text: child.data })
+        } else if (child instanceof HTMLElement && child.hasAttribute('data-composer-quote')) {
+          const label = child.querySelector('[data-quote-preview-text]')?.textContent ?? ''
+          out.push({ node: null, start, length: 1, text: `> ${label}` })
+        } else if (child instanceof HTMLElement) {
+          walk(child)
+        }
+      }
+    }
+    walk(paragraph)
+    return out
+  }
+  const detectLength = (): number => leaves().reduce((sum, leaf) => sum + leaf.length, 0)
+  const draft = (): string => leaves().map((leaf) => leaf.text).join('')
+  const inputActions: InputActionsFace = {
+    insertQuote(text) {
+      const quote = document.createElement('span')
+      quote.setAttribute('data-composer-quote', '')
+      quote.setAttribute('contenteditable', 'false')
+      const preview = document.createElement('span')
+      preview.setAttribute('data-quote-preview', '')
+      const label = document.createElement('span')
+      label.setAttribute('data-quote-preview-text', '')
+      label.textContent = text
+      const remove = document.createElement('button')
+      remove.setAttribute('data-removable', '')
+      remove.addEventListener('click', () => quote.remove())
+      preview.append(label, remove)
+      quote.append(preview)
+      paragraph.append(quote, document.createTextNode(' '))
+      rev += 1
+      return true
+    },
+    captureInsertion() {
+      const range = document.getSelection()?.rangeCount ? document.getSelection()?.getRangeAt(0) : null
+      const node = range?.startContainer
+      if (node instanceof Text && editor.contains(node) && node.parentElement?.closest('[data-composer-quote]') === null) {
+        borrowed = node
+        return { start: range?.startOffset ?? 0, end: range?.endOffset ?? 0, draftRev: rev }
+      }
+      borrowed = null
+      return { start: detectLength(), end: detectLength(), draftRev: rev }
+    },
+    insertText(text, span) {
+      if (span.draftRev !== rev) return false
+      if (borrowed !== null && span.end > span.start) {
+        borrowed.deleteData(span.start, span.end - span.start)
+        if (text !== '') borrowed.insertData(span.start, text)
+      } else {
+        const leaf = leaves().find((entry) => entry.node !== null && entry.start <= span.start
+          && span.start < entry.start + entry.length)
+        if (leaf?.node !== null && leaf?.node !== undefined) leaf.node.insertData(span.start - leaf.start, text)
+        else paragraph.append(document.createTextNode(text))
+      }
+      rev += 1
+      return true
+    },
+    setDraft(text) {
+      rewrites.push(text)
+      paragraph.textContent = text
+      rev += 1
+    },
+  }
+  const useInput = <T,>(selector: (state: { draft: string; draftRev: number }) => T): T =>
+    selector({ draft: draft(), draftRev: rev })
+  return {
+    host,
+    panelMount,
+    send,
+    inputActions,
+    useInput,
+    quotes: () => paragraph.querySelectorAll('[data-composer-quote]').length,
+    draft,
+    rewrites,
+    type(text) {
+      paragraph.append(document.createTextNode(text))
+      rev += 1
+    },
+  }
+}
+
+/** Mount the panel on one composer; the Host republishes the draft after every editor commit. */
+function mountNativePanel(
+  composer: ReturnType<typeof nativeComposer>,
+  sessionId: string,
+): { settle: () => Promise<void>; close: () => void } {
+  const panelRoot = createRoot(composer.panelMount)
+  const renderPanel = (): void => {
+    flushSync(() => {
+      panelRoot.render(createElement(AnnotationPanel, {
+        useInput: composer.useInput, inputActions: composer.inputActions, sessionId,
+      }))
+    })
+  }
+  renderPanel()
+  return {
+    async settle(): Promise<void> {
+      let settled = false
+      for (let pass = 0; pass < 6 && !settled; pass += 1) {
+        await tick()
+        const before = composer.draft()
+        renderPanel()
+        await tick()
+        settled = composer.draft() === before
+      }
+    },
+    close(): void {
+      panelRoot.unmount()
+      composer.host.remove()
+    },
+  }
+}
+
+async function composerNativeFold(): Promise<void> {
+  const previous = getConfig()
+  const session = 'mirror-composer-native'
+  const style = (annotationStyle: 'card' | 'quote'): void => {
+    publishConfig({ ...getConfig(), annotationStyle })
+  }
+  const state = (composer: ReturnType<typeof nativeComposer>): string =>
+    `${composer.quotes()} quotes, rewrites=${composer.rewrites.length}, ${JSON.stringify(composer.draft().slice(0, 30))}`
+
+  try {
+    // Text first, then annotations: clearing the pending list at the send
+    // gesture is not a request to delete the quotes it just folded.
+    style('quote')
+    const typed = nativeComposer('问题')
+    saveAnnotation(session, { text: '甲', comment: '第一条' })
+    saveAnnotation(session, { text: '乙' })
+    const typedPanel = mountNativePanel(typed, session)
+    await typedPanel.settle()
+    check('N1 native annotations become one quote node each', typed.quotes() === 2, state(typed))
+    typed.send.click()
+    await typedPanel.settle()
+    check('N2 the send gesture keeps every quote node', typed.quotes() === 2, state(typed))
+    check('N3 the send gesture never rewrites the draft', typed.rewrites.length === 0, typed.rewrites.join('|'))
+    check('N4 the outgoing draft carries the quotes and the block',
+      typed.draft().includes('> 甲') && typed.draft().includes('> 乙')
+      && typed.draft().includes('<response-annotations>') && typed.draft().includes('"annotation":"第一条"'),
+      typed.draft().slice(0, 80))
+    check('N4 sending consumed the pending annotations', getAnnotations(session).length === 0)
+    typedPanel.close()
+
+    // Annotations first on an empty draft: the quote nodes keep the send button
+    // live, so no marker is written and nothing rewrites the draft at the fold.
+    const empty = nativeComposer('')
+    saveAnnotation(session, { text: '丙' })
+    saveAnnotation(session, { text: '丁' })
+    const emptyPanel = mountNativePanel(empty, session)
+    await emptyPanel.settle()
+    check('N5 an empty draft gets no marker beside native quotes',
+      empty.quotes() === 2 && !empty.draft().includes(DRAFT_MARKER), state(empty))
+    empty.type('问题')
+    await emptyPanel.settle()
+    empty.send.click()
+    await emptyPanel.settle()
+    check('N6 quotes added before the text survive the send gesture',
+      empty.quotes() === 2 && empty.rewrites.length === 0 && !empty.draft().includes(DRAFT_MARKER), state(empty))
+    emptyPanel.close()
+
+    // A marker the card style wrote goes in place, not through a rewrite.
+    style('card')
+    const switched = nativeComposer('')
+    saveAnnotation(session, { text: '戊' })
+    const switchedPanel = mountNativePanel(switched, session)
+    await switchedPanel.settle()
+    check('N7 the card style still marks an empty draft', switched.draft().includes(DRAFT_MARKER),
+      JSON.stringify(switched.draft()))
+    style('quote')
+    await switchedPanel.settle()
+    check('N8 switching to native quotes removes the marker without a rewrite',
+      switched.quotes() === 1 && switched.rewrites.length === 0 && !switched.draft().includes(DRAFT_MARKER),
+      state(switched))
+    switched.send.click()
+    await switchedPanel.settle()
+    check('N9 the recovered quote survives the send gesture',
+      switched.quotes() === 1 && switched.rewrites.length === 0
+      && switched.draft().includes('<response-annotations>'), state(switched))
+    switchedPanel.close()
+  } finally {
+    publishConfig(previous)
+    clearAnnotations(session)
+  }
+}
+
 function report(): void {
   const failed = results.filter(r => !r.ok)
   ;(window as unknown as Record<string, unknown>).__mirrorResults = {
@@ -948,6 +1185,7 @@ async function main(): Promise<void> {
     ['documentOverlay', documentOverlay],
     ['composerSessionIsolation', composerSessionIsolation],
     ['inlineQuotes', inlineQuotes],
+    ['composerNativeFold', composerNativeFold],
   ] as const) {
     try {
       await fn()

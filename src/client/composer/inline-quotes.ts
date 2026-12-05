@@ -1,4 +1,5 @@
 import { quoteBlockOf } from '../protocol/annotation-protocol.ts'
+import { DRAFT_MARKER } from '../protocol/quote-protocol.ts'
 
 export interface InlineQuoteActions {
   insertQuote?(text: string): boolean
@@ -65,38 +66,89 @@ export function tagInlineQuote(node: HTMLElement, id: string): void {
   node.tabIndex = 0
 }
 
+/**
+ * Delete one text range through the Host's in-place edit. The edit only lands
+ * on the span the Host captures, so the range has to be the live selection for
+ * a tick; the caret ends on the gap.
+ */
+async function deleteTextRange(doc: Document, range: Range, actions: InlineQuoteActions): Promise<boolean> {
+  const capture = actions.captureInsertion
+  const insert = actions.insertText
+  if (typeof capture !== 'function' || typeof insert !== 'function') return false
+  const selection = doc.defaultView?.getSelection()
+  if (selection === undefined || selection === null) return false
+  const length = range.endOffset - range.startOffset
+  selection.removeAllRanges()
+  selection.addRange(range)
+  doc.dispatchEvent(new Event('selectionchange'))
+  await new Promise<void>((resolve) => setTimeout(resolve, 0))
+  const span = capture.call(actions)
+  if (span.end - span.start !== length) return false
+  const applied = insert.call(actions, '', span)
+  await new Promise<void>((resolve) => setTimeout(resolve, 0))
+  return applied
+}
+
+/** Put the reader's selection back after an edit that borrowed it. */
+function restoreSelection(doc: Document, range: Range): void {
+  if (!range.startContainer.isConnected) return
+  const selection = doc.defaultView?.getSelection()
+  if (selection === undefined || selection === null) return
+  selection.removeAllRanges()
+  selection.addRange(range)
+  doc.dispatchEvent(new Event('selectionchange'))
+}
+
 /** Remove a quote the Host restored as plain Markdown before reinserting its node. */
 export async function removeRestoredQuoteText(
   card: HTMLElement,
   actions: InlineQuoteActions,
   text: string,
 ): Promise<boolean> {
-  const capture = actions.captureInsertion
-  const insert = actions.insertText
-  if (typeof capture !== 'function' || typeof insert !== 'function') return false
   const formatted = text.replace(/\r\n?/gu, '\n').split('\n').map((line) => `> ${line}`).join('\n')
   const editor = card.querySelector<HTMLElement>('[contenteditable="true"]')
   if (editor === null) return false
-  const walker = editor.ownerDocument.createTreeWalker(editor, NodeFilter.SHOW_TEXT)
+  const doc = editor.ownerDocument
+  const walker = doc.createTreeWalker(editor, NodeFilter.SHOW_TEXT)
   let node: Node | null
   while ((node = walker.nextNode())) {
     if (!(node instanceof Text) || node.parentElement?.closest(QUOTE_SELECTOR) !== null) continue
     const at = (node.nodeValue ?? '').indexOf(formatted)
     if (at < 0) continue
-    const range = editor.ownerDocument.createRange()
+    const range = doc.createRange()
     range.setStart(node, at)
     range.setEnd(node, at + formatted.length)
-    const selection = editor.ownerDocument.defaultView?.getSelection()
-    if (selection === undefined || selection === null) return false
-    selection.removeAllRanges()
-    selection.addRange(range)
-    editor.ownerDocument.dispatchEvent(new Event('selectionchange'))
-    await new Promise<void>((resolve) => setTimeout(resolve, 0))
-    const span = capture.call(actions)
-    if (span.end - span.start !== formatted.length) return false
-    const applied = insert.call(actions, '', span)
-    await new Promise<void>((resolve) => setTimeout(resolve, 0))
-    return applied
+    return deleteTextRange(doc, range, actions)
+  }
+  return false
+}
+
+/**
+ * Remove the invisible draft marker without rebuilding the document, so every
+ * quote node beside it survives. The reader's selection is put back.
+ */
+export async function removeDraftMarkerText(
+  card: HTMLElement,
+  actions: InlineQuoteActions,
+): Promise<boolean> {
+  const editor = card.querySelector<HTMLElement>('[contenteditable="true"]')
+  if (editor === null) return false
+  const doc = editor.ownerDocument
+  const live = doc.defaultView?.getSelection()
+  const caret = live !== undefined && live !== null && live.rangeCount > 0 ? live.getRangeAt(0).cloneRange() : null
+  const walker = doc.createTreeWalker(editor, NodeFilter.SHOW_TEXT)
+  let node: Node | null
+  while ((node = walker.nextNode())) {
+    if (!(node instanceof Text)) continue
+    const at = node.nodeValue?.indexOf(DRAFT_MARKER) ?? -1
+    if (at < 0) continue
+    const range = doc.createRange()
+    range.setStart(node, at)
+    range.setEnd(node, at + DRAFT_MARKER.length)
+    const removed = await deleteTextRange(doc, range, actions)
+    // A caret that lived in the marker's own node is already where it belongs.
+    if (removed && caret !== null && caret.startContainer !== node) restoreSelection(doc, caret)
+    return removed
   }
   return false
 }
