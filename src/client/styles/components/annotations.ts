@@ -645,10 +645,22 @@ export const ANNOTATIONS_CSS = `
  * what remains is an empty rounded box above the card. Hide it, and hide it only
  * when the bubble really holds nothing else:
  *
- *   bubble > (only child) userText root > (only child) text seat > (only child) empty run
+ *   0.2.x: bubble > (only child) span > (only child) text seat > (only child) empty run
+ *   0.3+:  bubble > (only child) span[data-slot-factory='conversation.user.text']
+ *                > (only child) span > (only child) text seat > (only child) empty run
  *
+ * 0.3.0-rc.1 adds the Factory root plus the conversation's own wrapper span —
+ * measured in the running client on 2026-12-13: div[data-message-bubble] →
+ * span[data-slot-factory="conversation.user.text"] → span._2STzOG_root →
+ * span[data-slot="conversation.user.text.node"] → span.a1b21G_plainRun.
  * Any attachment, file card, reference summary or extra JSON block adds a
  * sibling at one of those levels and keeps the bubble visible. */
+[data-message-bubble]:has(
+    > span[data-slot-factory='conversation.user.text']:only-child
+      > span:only-child
+      > span[data-slot='conversation.user.text.node']:only-child
+      > span:empty:only-child
+  ),
 [data-message-bubble]:has(
     > span:only-child
       > span[data-slot='conversation.user.text.node']:only-child

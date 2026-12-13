@@ -111,24 +111,31 @@ interface TranslateRemoteApi {
 }
 
 /** The Host-generation model catalog, not tied to one session. */
-interface SessionCatalogApi {
-  modelCatalog(): Promise<
-    | {
-        ok: true
-        value: {
-          groups: readonly {
+type ModelCatalogResult =
+  | {
+      ok: true
+      value: {
+        groups: readonly {
+          id: string
+          name: string
+          models: readonly {
             id: string
             name: string
-            models: readonly {
-              id: string
-              name: string
-              reasoning?: ModelGroup['models'][number]['reasoning']
-            }[]
+            reasoning?: ModelGroup['models'][number]['reasoning']
           }[]
-        }
+        }[]
       }
-    | { ok: false; error: { message: string } }
-  >
+    }
+  | { ok: false; error: { message: string } }
+
+/** dsh 0.3 moved the deployment catalog onto the `models` Remote namespace. */
+interface ModelsCatalogApi {
+  catalog(): Promise<ModelCatalogResult>
+}
+
+/** dsh 0.2.x served the same catalog as `session.modelCatalog`. */
+interface SessionCatalogApi {
+  modelCatalog(): Promise<ModelCatalogResult>
 }
 
 export function apply(ctx: Context): void {
@@ -461,9 +468,18 @@ function applyBody(ctx: Context): void {
   // session remote may mount after this plugin activates.
   ctx.inject(['remote'], (scope) => {
     runtime.modelCatalog = async () => {
-      const api = scope.get('remote.session') as SessionCatalogApi | undefined
-      if (api === undefined) throw new Error('the model catalog is unavailable')
-      const outcome = await api.modelCatalog()
+      // 0.3 serves the catalog from `models.catalog`; older hosts only have
+      // `session.modelCatalog`. Both are looked up lazily because either
+      // namespace may mount after this plugin activates.
+      const models = scope.get('remote.models') as ModelsCatalogApi | undefined
+      const session = scope.get('remote.session') as SessionCatalogApi | undefined
+      const call = models !== undefined
+        ? () => models.catalog()
+        : session !== undefined
+          ? () => session.modelCatalog()
+          : undefined
+      if (call === undefined) throw new Error('the model catalog is unavailable')
+      const outcome = await call()
       if (!outcome.ok) throw new Error(outcome.error.message)
       return outcome.value.groups.map((group) => ({
         id: group.id,

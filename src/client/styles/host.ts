@@ -32,8 +32,13 @@ body[data-ds-dark-theme] .dsq_annMark {
   padding-top: var(--dsq-quote-pad, 88px) !important;
 }
 
-/* Our annotation preview owns the hover surface for annotated native quotes. */
-body[data-dsq-quote-preview-open] [data-quote-popover] {
+/* Our annotation preview owns the hover surface for the native quotes it was
+   bound to. Hide the Host's whole portal card, not just its text: the card is
+   portal > div.KGxpjW_card > span[data-quote-popover], so hiding the text
+   alone leaves an empty rounded box (16×16 or 48×36) sitting there. Quote chips
+   we did not bind (the user's own '> ' lines) keep the Host card as shipped. */
+body[data-dsq-quote-preview-open] [data-quote-popover],
+body[data-dsq-quote-preview-open] :has(> [data-quote-popover]) {
   display: none !important;
 }
 

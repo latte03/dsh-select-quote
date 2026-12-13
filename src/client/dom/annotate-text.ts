@@ -587,6 +587,10 @@ function unwrapMarks(markId: string): void {
   for (const mark of marks) {
     const parent = mark.parentNode
     if (!parent) continue
+    // The ordinal badge is a real element inside the mark (not a pseudo
+    // element), so unwrapping children would leave it floating in the
+    // paragraph with no highlight to anchor it.
+    for (const badge of mark.querySelectorAll(`.${styles.annBadge}`)) badge.remove()
     while (mark.firstChild) parent.insertBefore(mark.firstChild, mark)
     parent.removeChild(mark)
     parent.normalize()

@@ -70,6 +70,28 @@ describe('ensureToolbarStyles', () => {
     expect(positions.at(-1)).toBe(positions[layers.indexOf(SIDE_CSS)])
   })
 
+  it('hides an annotation-only bubble on both Host DOM chains', () => {
+    // 0.2.x renders the text seat directly under the bubble's only span; 0.3
+    // adds the `conversation.user.text` Factory root and the conversation's own
+    // wrapper span, so both chains must stay pinned here.
+    const normalized = ANNOTATIONS_CSS.replace(/\s+/g, ' ')
+    expect(normalized).toContain(
+      "> span:only-child > span[data-slot='conversation.user.text.node']:only-child > span:empty:only-child",
+    )
+    expect(normalized).toContain(
+      "> span[data-slot-factory='conversation.user.text']:only-child > span:only-child > span[data-slot='conversation.user.text.node']:only-child > span:empty:only-child",
+    )
+  })
+
+  it('hides the Host quote card body, not only its text', () => {
+    // The Host portal mounts `div.card > span[data-quote-popover]`; hiding the
+    // span alone leaves the card's own box behind as an empty rounded
+    // rectangle on every hover of a quote chip we bound.
+    const normalized = HOST_CSS.replace(/\s+/g, ' ')
+    expect(normalized).toContain('body[data-dsq-quote-preview-open] [data-quote-popover]')
+    expect(normalized).toContain('body[data-dsq-quote-preview-open] :has(> [data-quote-popover])')
+  })
+
   it('keeps tokens, atoms, components and host in cascade order', () => {
     const head = install(null)
     ensureToolbarStyles()
