@@ -69,7 +69,7 @@
     "access": "public"
   },
   "engines": {
-    "dsh": ">=0.2.2-rc.2 <0.3.0-0"
+    "dsh": ">=0.2.2-rc.2 <0.4.0-0"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.0.2"
@@ -78,11 +78,11 @@
     "@deepseek-ai/cordis": "^4.0.2",
     "@deepseek-ai/schemastery": "3.18.5",
     "@types/node": "^26.6.5",
-    "@types/react": "~18.3.1",
-    "@types/react-dom": "~18.3",
+    "@types/react": "~19.3.0",
+    "@types/react-dom": "~19.3.0",
     "commit-and-tag-version": "^13.2.2",
-    "react": "^18.2.0",
-    "react-dom": "^18.2.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "tsdown": "0.23.0",
     "typescript": "^5.8.0",
     "vitest": "^5.0.5"
