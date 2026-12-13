@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.4.15](https://github.com/latte03/dsh-select-quote/compare/v0.4.14...v0.4.15) (2026-12-13)
+
+### Bug Fixes
+
+* 适配 dsh 0.3 的模型目录与原生引文 hover，修掉角标残留 ([104a93b](https://github.com/latte03/dsh-select-quote/commit/104a93b52c2df80fb66bd047a3bc69a5fad1dc9a))
+
 ## [0.4.14](https://github.com/latte03/dsh-select-quote/compare/v0.4.13...v0.4.14) (2026-12-05)
 
 ### Bug Fixes
