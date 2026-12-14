@@ -1,30 +1,34 @@
 /**
  * Layer 3 — the body-level transient notice (`.dsq_toast`).
  *
- * One solid pill at the bottom centre, portal-mounted on `document.body` so the
- * transcript's clipping and the sticky composer cannot reach it. The in-surface
- * `.dsq_status` is a different thing on purpose: that one sits where the user is
- * already looking, this one covers the case where the surface itself went away.
+ * One system-style banner at the top centre, portal-mounted on `document.body`
+ * so the transcript's clipping and the sticky composer cannot reach it. The
+ * surface, ink, action colour and shadow come from the same host tokens as the
+ * official Toast; the component itself is local because host client packages
+ * must not be imported. The in-surface `.dsq_status` is a different thing on
+ * purpose: that one sits where the user is already looking, this one covers the
+ * case where the surface itself went away.
  */
 
 export const TOAST_CSS = `
 .dsq_toast {
   position: fixed;
+  top: 40px;
   left: 50%;
-  bottom: calc(24px + env(safe-area-inset-bottom, 0px));
   z-index: 1100;
   display: flex;
   align-items: center;
-  gap: 8px;
-  max-width: min(420px, calc(100vw - 24px));
-  padding: 8px 12px 10px;
-  border: 0.5px solid var(--dsq-toast-line);
-  border-radius: 10px;
+  gap: 10px;
+  width: max-content;
+  max-width: min(640px, calc(100vw - 48px));
+  padding: 12px 16px;
+  border: 0;
+  border-radius: var(--dsq-radius-lg);
   background: var(--dsq-toast-bg);
   color: var(--dsq-toast-fg);
-  font-size: 12.5px;
-  line-height: 1.45;
-  box-shadow: var(--dsw-elevation-prominent, 0 0 0 0.5px rgba(0, 0, 0, 0.04), 0 3px 8px rgba(0, 0, 0, 0.06));
+  font-size: 14px;
+  line-height: 22px;
+  box-shadow: var(--dsq-toast-shadow);
   transform: translateX(-50%);
   /* Entrance rises into place. Motion never touches opacity: the rule exists
      for frosted surfaces, and keeping it here means this component can move
@@ -64,10 +68,10 @@ export const TOAST_CSS = `
 
 @keyframes dsq-toast-rise {
   from {
-    transform: translateX(-50%) translateY(6px) scale(0.98);
+    transform: translateX(-50%) translateY(-6px);
   }
   to {
-    transform: translateX(-50%) translateY(0) scale(1);
+    transform: translateX(-50%) translateY(0);
   }
 }
 
@@ -94,17 +98,21 @@ export const TOAST_CSS = `
   color: var(--dsq-danger);
 }
 
+.dsq_toastIcon[data-tone='warning'] {
+  color: var(--dsq-warn);
+}
+
 .dsq_toastText {
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
 .dsq_toastAction {
-  margin-left: 6px;
+  margin-inline: 3px;
   padding: 0;
   border: 0;
   background: none;
-  color: var(--dsq-accent);
+  color: var(--dsq-toast-action);
   font: inherit;
   cursor: pointer;
   pointer-events: auto;

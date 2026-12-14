@@ -18,14 +18,13 @@ body {
   --dsq-font: var(--dsw-font-family, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Helvetica Neue', Helvetica, Arial, sans-serif);
   --dsq-font-delta: var(--dsh-content-font-delta, 0px);
   --dsq-bg-raised: var(--dsw-alias-bg-layer-1, #fff);
-  /* Toast pill. The product token that used to back this (bg-layer-3) is plain
-     white in dsh 0.2.2 while the label inverted token is white too — a white
-     pill with white text. Pair two tokens that are guaranteed to be each
-     other's inverse instead: primary label as the surface, raised surface as
-     the ink. Light theme gives dark-on-light, dark theme flips with it. */
-  --dsq-toast-bg: var(--dsq-bg-raised);
-  --dsq-toast-fg: var(--dsq-label);
-  --dsq-toast-line: var(--dsq-line);
+  /* System toast surface: same tokens the host's own Toast uses, dark in both
+     themes. The fallbacks keep the dark surface readable on older hosts. */
+  --dsq-toast-bg: var(--dsw-alias-toast-bg, #2b3242);
+  --dsq-toast-fg: var(--dsw-alias-toast-label, #fff);
+  --dsq-toast-action: var(--dsw-alias-toast-action, #8ab4ff);
+  --dsq-toast-line: transparent;
+  --dsq-toast-shadow: var(--dsw-shadow-lv3, 0 6px 24px rgba(0, 0, 0, 0.18));
   /* The settings switch mirrors the Host's own switch: neutral track when off,
      brand fill when on, and a thumb that inverts with the theme. */
   --dsq-switch-off: var(--dsw-alias-border-l3, rgba(0, 0, 0, 0.12));
@@ -59,6 +58,7 @@ body {
   --dsq-neutral-850: var(--dsw-static-neutral-850, #212123);
   --dsq-radius-sm: var(--dsw-radius-sm, 6px);
   --dsq-radius-md: var(--dsw-radius-md, 8px);
+  --dsq-radius-lg: var(--dsw-radius-lg, 12px);
   --dsq-menu-icon: var(--dsw-alias-menu-icon, rgba(0, 0, 0, 0.45));
   --dsq-danger-bg: var(--dsw-alias-interactive-bg-hover-danger, rgba(217, 48, 37, 0.1));
   --dsq-danger: var(--dsw-alias-state-error-primary, #d93025);
