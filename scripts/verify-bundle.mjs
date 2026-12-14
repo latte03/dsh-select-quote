@@ -54,20 +54,6 @@ const EXPECTED = [
   { kind: 'locale.bind', label: 'select-quote' },
 ]
 
-/** Side-fork wiring that only mounts when the sidebar services are present. */
-const SIDE_FORK_EXPECTED = [
-  { kind: 'inject', label: 'sessions, resources, sidebarRightTabs, sidebarRight, workspaces, uiWorkspace' },
-  { kind: 'resources.register', label: 'select-quote-side' },
-  { kind: 'sidebarRightTabs.register', label: 'dsh-select-quote-side-chat' },
-  { kind: 'slots.register', label: 'sidebar.right.pane.tab / dsh-select-quote-side-chat' },
-  { kind: 'slots.register', label: 'sidebar.right.pane.tab.title / dsh-select-quote-side-chat' },
-  { kind: 'slots.register', label: 'dsh-select-quote.side.chat / undefined' },
-  { kind: 'slots.register', label: 'sidebar.session.row.trailing / dsh-select-quote-side-row' },
-  { kind: 'inject', label: 'contextMenus, slots' },
-  { kind: 'slots.register', label: 'contextMenu.icon / select-quote.keep-side-fork' },
-  { kind: 'contextMenus.register', label: 'tab/select-quote.keep-side-fork' },
-]
-
 /** Baseline languages every host ships; both must land in one typed call. */
 const SHIPPED_LOCALES = ['en', 'zh']
 
@@ -1548,13 +1534,16 @@ function mockContext(record, options = {}) {
       record.push({ kind: 'effect', label: String(label) })
       return typeof callback() === 'function' ? () => {} : () => {}
     },
-    get() {
-      return undefined
+    get(path) {
+      return path.split('.').reduce(
+        (value, key) => (value == null ? undefined : value[key]),
+        ctx,
+      )
     },
     /** Cordis runs the callback only once every listed service exists. */
     inject(deps, callback) {
       record.push({ kind: 'inject', label: deps.join(', ') })
-      if (!deps.every((dep) => ctx[dep] !== undefined)) return
+      if (!deps.every((dep) => ctx.get(dep) !== undefined)) return
       callback(ctx)
     },
   }
@@ -1581,52 +1570,17 @@ function mockContext(record, options = {}) {
     },
     register(options, component) {
       const cell = options.key ?? options.id
-      record.push({ kind: 'slots.register', label: `${options.name} / ${cell}`, component, options })
-      return () => {}
+      const label = `${options.name} / ${cell}`
+      record.push({ kind: 'slots.register', label, component, options })
+      let live = true
+      return () => {
+        if (!live) return
+        live = false
+        record.push({ kind: 'slots.dispose', label })
+      }
     },
   }
   ctx.sessions = { scope: () => undefined }
-  if (options.sidebarServices) {
-    // Enough of the sidebar stack that installSideForkChat registers its
-    // resource, tab, title seat, row marker, and keep menu. Nothing here opens
-    // a tab or sends a prompt; the callbacks are captured for assertion.
-    ctx.sessions = {
-      scope: () => undefined,
-      list: { getSnapshot: () => ({ byId: {} }), subscribe: () => () => {} },
-      create: async () => ({}),
-    }
-    ctx.resources = {
-      register(provider) {
-        record.push({ kind: 'resources.register', label: provider.protocol })
-        return () => {}
-      },
-    }
-    ctx.sidebarRightTabs = {
-      register(definition) {
-        record.push({ kind: 'sidebarRightTabs.register', label: definition.id })
-        return () => {}
-      },
-    }
-    ctx.sidebarRight = { active: () => undefined, openResource: () => {} }
-    ctx.workspaces = {
-      list: { getSnapshot: () => ({ archivedSessionIds: [] }), subscribe: () => () => {} },
-    }
-    ctx.uiWorkspace = {
-      openSession: () => {},
-      archiveSession: async () => {},
-      unarchiveSession: async () => {},
-    }
-    ctx.contextMenus = {
-      register(contribution) {
-        record.push({
-          kind: 'contextMenus.register',
-          label: `${contribution.target}/${contribution.id}`,
-          contribution,
-        })
-        return () => {}
-      },
-    }
-  }
   ctx.locale = {
     getLocale: () => snapshot,
     getSnapshot: () => snapshot,
@@ -2357,12 +2311,6 @@ function checkConfigWiring(code) {
       problems.push(`the native quote appearance is missing ${token}`)
     }
   }
-  if (!code.includes('sideForkRetentionDays') || !code.includes('dsq_settingsNumberInput')) {
-    problems.push('the settings page has no cleanup-period number input')
-  }
-  if (!code.includes('selectQuoteSideForkRetention')) {
-    problems.push('the built client never reads the retention Remote namespace')
-  }
   for (const token of [
     '--dsw-alias-brand-primary',
     '--dsw-alias-border-l3',
@@ -2396,11 +2344,11 @@ async function checkRemoteArtifact() {
   if (contribution?.package !== 'dsh-select-quote') {
     problems.push('lib/remote.js does not default-export a contribution for dsh-select-quote')
   }
-  if (!Array.isArray(contribution?.descriptors) || contribution.descriptors.length !== 2) {
-    problems.push('lib/remote.js does not carry both the translation and retention Remote descriptors')
+  if (!Array.isArray(contribution?.descriptors) || contribution.descriptors.length !== 1) {
+    problems.push('lib/remote.js does not carry only the translation Remote descriptor')
     return problems
   }
-  for (const method of ['translate', 'prune']) {
+  for (const method of ['translate']) {
     if (!contribution.descriptors.some((descriptor) => descriptor?.method === method)) {
       problems.push(`lib/remote.js has no "${method}" Remote descriptor`)
     }
@@ -2481,6 +2429,48 @@ async function checkPatchIdentity() {
   return problems
 }
 
+/**
+ * The official sidechat plugin ships as a pinned dependency and is mounted by
+ * this bundle's patch. Its row id must not collide with the official bundle's
+ * `ui-sidechat` row, and the `!!js` guard must skip it when the profile already
+ * starts the official bundle itself.
+ */
+function checkBundledSidechat() {
+  const problems = []
+  const manifest = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8'))
+  const name = '@deepseek-ai/dsh-client-ui-sidechat'
+  const version = manifest.dependencies?.[name]
+  if (version !== '0.3.0-rc.2') {
+    problems.push(`dependency ${name} is ${String(version)}, want 0.3.0-rc.2`)
+  }
+  if (manifest.engines?.dsh !== '>=0.3.0-rc.2 <0.4.0-0') {
+    problems.push(`engines.dsh is ${JSON.stringify(manifest.engines?.dsh)}, want ">=0.3.0-rc.2 <0.4.0-0"`)
+  }
+  const patch = readFileSync(resolve(root, 'cordis.patch.yml'), 'utf8')
+  if (!/^\s*-\s*id:\s*select-quote-sidechat\s*$/m.test(patch)) {
+    problems.push('cordis.patch.yml does not insert the bundled sidechat row (select-quote-sidechat)')
+  }
+  if (!new RegExp(`^\\s*name:\\s*['"]${name.replaceAll('/', '\\/')}['"]\\s*$`, 'm').test(patch)) {
+    problems.push(`cordis.patch.yml does not name the bundled ${name} row`)
+  }
+  const guard = patch.match(/^\s*disabled:\s*!!js\s+(.+)$/m)?.[1] ?? ''
+  if (!guard.includes('profileContext') || !guard.includes('startedBundles') || !guard.includes(name)) {
+    problems.push('the bundled sidechat row lacks the profileContext.startedBundles duplicate-mount guard')
+  }
+  if (/^\s*-\s*id:\s*ui-sidechat\s*$/m.test(patch)) {
+    problems.push('cordis.patch.yml reuses the official bundle row id "ui-sidechat"')
+  }
+  try {
+    const installed = JSON.parse(readFileSync(require.resolve(`${name}/package.json`), 'utf8')).version
+    if (installed !== version) {
+      problems.push(`installed ${name} is ${installed}, manifest pins ${String(version)}`)
+    }
+  } catch (error) {
+    problems.push(`${name} cannot be resolved from the package: ${String(error)}`)
+  }
+  return problems
+}
+
 const code = readFileSync(resolve(root, 'lib/client.js'), 'utf8')
 const bundle = loadFactory(code, storage)
 console.log(`bundle id: ${bundle.id}`)
@@ -2512,7 +2502,12 @@ if (outcome !== undefined) throw new Error('apply() must not return a value')
 // edges. Keep the optional services the settings, shortcut, and handoff
 // surfaces wait on visible in the contribution ledger.
 const serviceWiringProblems = []
-for (const label of ['configForms', 'shortcuts', 'sessions, workspaces, uiWorkspace']) {
+for (const label of [
+  'configForms',
+  'shortcuts',
+  'sessions, workspaces, uiWorkspace',
+  'remote, remote.sidechat, sessions, sidebarRight, conversation',
+]) {
   if (!record.some((entry) => entry.kind === 'inject' && entry.label === label)) {
     serviceWiringProblems.push(`client never waits on the ${label} service`)
   }
@@ -2583,6 +2578,33 @@ if (
   )
 }
 
+// The Host quote cell is shadowed only while merging is on; turning merging
+// off must return the cell to the Host entry so its child selection-actions
+// slot (official sidechat secondary button) renders again.
+const mergeHostSurfaceProblems = []
+const QUOTE_CELL = 'conversation.chat.text-interaction / quote'
+const quoteCellRegisters = () =>
+  record.filter((entry) => entry.kind === 'slots.register' && entry.label === QUOTE_CELL).length
+const quoteCellDisposes = () =>
+  record.filter((entry) => entry.kind === 'slots.dispose' && entry.label === QUOTE_CELL).length
+if (quoteCellRegisters() !== 1 || quoteCellDisposes() !== 0) {
+  mergeHostSurfaceProblems.push(
+    `merged startup left quote-cell registrations at ${quoteCellRegisters()}, disposals at ${quoteCellDisposes()}, want 1/0`,
+  )
+}
+configFixture.set({ triggerMode: 'both', shortcut: true, mergeHostSurface: false })
+if (quoteCellDisposes() !== 1) {
+  mergeHostSurfaceProblems.push(
+    `turning mergeHostSurface off disposed ${quoteCellDisposes()} quote-cell shadows, want 1`,
+  )
+}
+configFixture.set({ triggerMode: 'both', shortcut: true, mergeHostSurface: true })
+if (quoteCellRegisters() !== 2) {
+  mergeHostSurfaceProblems.push(
+    `turning mergeHostSurface back on left ${quoteCellRegisters()} quote-cell registrations, want 2`,
+  )
+}
+
 // Missing configForms must not block activation or leave a dead settings page.
 const degradeRecord = []
 const { ctx: degradeCtx } = mockContext(degradeRecord)
@@ -2640,52 +2662,46 @@ if (hostRegistrations.length !== wantRegistrations) {
   )
 }
 
-// The side-fork surface waits on the sidebar stack, so the main pass (which
-// deliberately omits those services) can only record the injection. Replay it
-// with stubs to prove the resource, tab title, row marker, and keep menu are
-// actually registered, then ask the menu resolver for both fork and non-fork
-// tabs.
-const sideForkRecord = []
-const sideForkBundle = loadFactory(code, memoryStorage())
-const sideForkModule = sideForkBundle.factory((name) => {
-  if (!SEEDS.has(name)) throw new Error(`require("${name}") is not a platform seed word`)
-  return require(name)
-})
-const { ctx: sideForkCtx } = mockContext(sideForkRecord, { sidebarServices: true })
-sideForkModule.apply(sideForkCtx)
-const sideForkProblems = []
-for (const expected of SIDE_FORK_EXPECTED) {
-  if (!sideForkRecord.some((entry) => entry.kind === expected.kind && entry.label === expected.label)) {
-    sideForkProblems.push(`missing ${expected.kind} ${expected.label}`)
-  }
+// The official sidechat Remote owns the child tab and its selection action is
+// registered in the Host quote entry's `conversation.chat.selection-actions`
+// child slot. When we shadow that entry we must not redeclare the slot; with
+// merging off we release the cell so the Host entry renders the child itself.
+const sideTaskProblems = []
+const pillEntry = record.find(
+  (entry) =>
+    entry.kind === 'slots.register' &&
+    entry.label === 'conversation.chat.text-interaction / quote',
+)
+if (pillEntry?.options?.children !== undefined) {
+  sideTaskProblems.push(
+    'the shadowed Host quote cell must not redeclare owned child slots',
+  )
 }
-const tabMenu = sideForkRecord.find((entry) => entry.kind === 'contextMenus.register')
-if (tabMenu === undefined) {
-  sideForkProblems.push('the tab context menu was not registered')
-} else {
-  const childAddress = 'dsh-resource://select-quote-side/session/child'
-  const resolve = (kind) =>
-    tabMenu.contribution.resolve(
-      {
-        sessionId: 'parent',
-        paneId: 'pane',
-        tab: { id: 'tab', kind, contentId: childAddress },
-      },
-      new AbortController().signal,
-    )
-  const own = resolve('select-quote-side')
-  if (!Array.isArray(own) || own.length !== 1) {
-    sideForkProblems.push(`the side-fork tab resolved ${Array.isArray(own) ? own.length : 'no'} keep action, want 1`)
-  } else {
-    const [keep] = own
-    if (keep.id !== 'keep' || keep.icon?.key !== 'select-quote.keep-side-fork' || typeof keep.run !== 'function') {
-      sideForkProblems.push('the side-fork tab keep action is missing its id, icon key, or run callback')
-    }
-  }
-  const foreign = resolve('terminal')
-  if (!Array.isArray(foreign) || foreign.length !== 0) {
-    sideForkProblems.push(`a non-side tab resolved ${Array.isArray(foreign) ? foreign.length : 'no'} keep action, want 0`)
-  }
+for (const token of [
+  'remote.sidechat',
+  'dsh-resource://sidechat/session/',
+  'conversation.input.for',
+  'facets',
+  'connection',
+]) {
+  if (!code.includes(token)) sideTaskProblems.push(`built client is missing ${token}`)
+}
+if (code.includes('binding.session')) {
+  sideTaskProblems.push(
+    'built client still seeds the side conversation through binding.session instead of the child draft',
+  )
+}
+if (
+  record.some(
+    (entry) =>
+      entry.kind === 'slots.register' &&
+      entry.label.startsWith('conversation.chat.selection-actions'),
+  ) ||
+  /(?:name|label)\s*:\s*["'`]conversation\.chat\.selection-actions["'`]/.test(code)
+) {
+  sideTaskProblems.push(
+    'built client still registers conversation.chat.selection-actions (the Host quote entry owns it)',
+  )
 }
 
 const missing = EXPECTED.filter(
@@ -2756,6 +2772,7 @@ const menuTriggerProblems = await checkMenuTrigger()
 const shortcutCommandProblems = await checkShortcutCommands()
 const hostConfigProblems = await checkHostConfig()
 const patchIdentityProblems = await checkPatchIdentity()
+const bundledSidechatProblems = checkBundledSidechat()
 
 for (const entry of record) console.log(`  ${entry.kind.padEnd(16)} ${entry.label}`)
 
@@ -2814,10 +2831,12 @@ if (
   menuTriggerProblems.length > 0 ||
   shortcutCommandProblems.length > 0 ||
   shortcutProblems.length > 0 ||
+  mergeHostSurfaceProblems.length > 0 ||
   hostConfigProblems.length > 0 ||
   patchIdentityProblems.length > 0 ||
+  bundledSidechatProblems.length > 0 ||
   userTextProblems.length > 0 ||
-  sideForkProblems.length > 0 ||
+  sideTaskProblems.length > 0 ||
   surfaceProblems.length > 0
 ) {
   for (const entry of missing) console.error(`MISSING: ${entry.kind} ${entry.label}`)
@@ -2852,11 +2871,13 @@ if (
   for (const problem of menuTriggerProblems) console.error(`MENU TRIGGER: ${problem}`)
   for (const problem of shortcutCommandProblems) console.error(`SHORTCUT COMMAND: ${problem}`)
   for (const problem of shortcutProblems) console.error(`SHORTCUT SWITCH: ${problem}`)
+  for (const problem of mergeHostSurfaceProblems) console.error(`HOST MERGE: ${problem}`)
   for (const problem of hostConfigProblems) console.error(`HOST CONFIG: ${problem}`)
   for (const problem of patchIdentityProblems) console.error(`ROW IDENTITY: ${problem}`)
+  for (const problem of bundledSidechatProblems) console.error(`BUNDLED SIDECHAT: ${problem}`)
   for (const problem of surfaceProblems) console.error(`TRANSCRIPT SURFACE: ${problem}`)
   for (const problem of userTextProblems) console.error(`USER TEXT RULE: ${problem}`)
-  for (const problem of sideForkProblems) console.error(`SIDE FORK: ${problem}`)
+  for (const problem of sideTaskProblems) console.error(`SIDE TASK: ${problem}`)
   process.exit(1)
 }
 console.log(
@@ -2868,6 +2889,7 @@ console.log(
     `right-click ownership + shortcut commands replayed (two actions, defaults, selection gating, live registration, catalog mirror), ` +
     `user-text rule hides the annotation block (0.2.2 bubble pipeline), toast contract (hold property, clip-path exit, pointer trap), ` +
     `document annotation contract (preview locator, local ledger, non-blocking overlay), ` +
-    `side-fork tab + keep menu wired, ` +
+    `official sidechat fork wiring (no duplicate child-slot declaration), bundled sidechat patch (pinned dependency, duplicate-mount guard), ` +
+    `Host quote shadow follows mergeHostSurface (register on, dispose off), ` +
     `package metadata (locale + icon) resolved and packed`,
 )

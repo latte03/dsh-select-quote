@@ -10,7 +10,6 @@ import { MODEL_CSS } from './styles/components/model.ts'
 import { PREVIEW_CSS } from './styles/components/preview.ts'
 import { SELECTION_CSS } from './styles/components/selection.ts'
 import { SETTINGS_CSS } from './styles/components/settings.ts'
-import { SIDE_CSS } from './styles/components/side.ts'
 import { TOAST_CSS } from './styles/components/toast.ts'
 import { HOST_CSS } from './styles/host.ts'
 
@@ -60,14 +59,13 @@ describe('ensureToolbarStyles', () => {
       TOAST_CSS,
       A11Y_CSS,
       SETTINGS_CSS,
-      SIDE_CSS,
     ]
     const positions = layers.map((layer) => COMPONENTS_CSS.indexOf(layer))
     expect(positions.every((position) => position >= 0)).toBe(true)
     expect(positions).toEqual([...positions].sort((a, b) => a - b))
     expect(positions[layers.indexOf(DOCUMENTS_CSS)]!).toBeLessThan(positions[layers.indexOf(COMPOSER_CSS)]!)
     expect(positions[layers.indexOf(TOAST_CSS)]!).toBeLessThan(positions[layers.indexOf(A11Y_CSS)]!)
-    expect(positions.at(-1)).toBe(positions[layers.indexOf(SIDE_CSS)])
+    expect(positions.at(-1)).toBe(positions[layers.indexOf(SETTINGS_CSS)])
   })
 
   it('hides an annotation-only bubble on both Host DOM chains', () => {
@@ -98,7 +96,7 @@ describe('ensureToolbarStyles', () => {
     const sheet = head.appended[0]?.textContent ?? ''
     expect(sheet.indexOf(':root')).toBeLessThan(sheet.indexOf('.dsq_a_row'))
     expect(sheet.indexOf('.dsq_a_row')).toBeLessThan(sheet.indexOf(SELECTION_CSS))
-    expect(sheet.indexOf(SIDE_CSS)).toBeLessThan(sheet.indexOf(HOST_CSS))
+    expect(sheet.indexOf(SETTINGS_CSS)).toBeLessThan(sheet.indexOf(HOST_CSS))
   })
   it('injects the sheet once when the page has none', () => {
     const head = install(null)
