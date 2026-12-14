@@ -2,6 +2,8 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.4.17](https://github.com/latte03/dsh-select-quote/compare/v0.4.16...v0.4.17) (2026-12-14)
+
 ## [0.4.16](https://github.com/latte03/dsh-select-quote/compare/v0.4.15...v0.4.16) (2026-12-14)
 
 ### Features
