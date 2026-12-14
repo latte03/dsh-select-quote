@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.4.16](https://github.com/latte03/dsh-select-quote/compare/v0.4.15...v0.4.16) (2026-12-14)
+
+### Features
+
+* **side-question:** 改用官方侧边对话并清理旧侧栏分叉 ([5363c40](https://github.com/latte03/dsh-select-quote/commit/5363c40c46edad543572da1cec32fde7df899eb4))
+
+### Bug Fixes
+
+* **selection:** 合并关闭时归还宿主引用浮层与官方次级按钮 ([f9d9edd](https://github.com/latte03/dsh-select-quote/commit/f9d9eddf07bcc8d2f1d7ed9b0854a6281b1cba87))
+
 ## [0.4.15](https://github.com/latte03/dsh-select-quote/compare/v0.4.14...v0.4.15) (2026-12-13)
 
 ### Bug Fixes
