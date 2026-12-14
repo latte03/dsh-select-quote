@@ -9,17 +9,19 @@
  * over. There is no way to sit *next to* the Host's button: a second entry for
  * the same key has to outrank it and then paint everything itself.
  *
- * So this component paints the whole pill: the quote button the Host used to
- * paint (same behaviour — read the selection, insert a `QuoteNode`, clear and
- * dismiss) as the first cell of the row, and, when `mergeHostSurface` is on,
- * this plugin's own actions after it. The row is not rebuilt here: it is asked
- * for from the mounted coordinator through `host-surface.ts`, so labels,
- * availability and handoff options stay identical to the floating toolbar's.
+ * So this component paints the whole pill while the `quote` cell is shadowed:
+ * the quote button the Host used to paint (same behaviour — read the selection,
+ * insert a `QuoteNode`, clear and dismiss) as the first cell of the row, and
+ * our own actions after it. The row is not rebuilt here: it is asked for from
+ * the mounted coordinator through `host-surface.ts`, so labels, availability
+ * and handoff options stay identical to the floating toolbar's.
  *
- * Registration is unconditional because a slot entry cannot be added or
- * removed at runtime; `mergeHostSurface` decides what the pill contains, and
- * with it off the quote cell is the only one — a faithful stand-in for the
- * Host's own button.
+ * The shadow entry is registered only while `mergeHostSurface` is on. Turning
+ * merging off releases the cell so the Host's own entry wins again and paints
+ * its original pill, including the `conversation.chat.selection-actions` child
+ * slot (where the official sidechat secondary action lives). Registration is
+ * not conditional inside the component because the slot registry has no hook
+ * for a component to hand its cell back at runtime.
  */
 
 import {
@@ -82,6 +84,13 @@ export interface HostQuoteSurfaceProps {
   dismiss?: () => void
   clearSelection?: () => void
   inputActions?: HostSurfaceInputActions
+  /** Standard session seat; gates the pill in removed or read-only sessions. */
+  useSession?: <T>(selector: (session: HostSessionSnapshot) => T) => T
+}
+
+interface HostSessionSnapshot {
+  readonly removed?: boolean
+  readonly subagent?: { readonly address?: { readonly mode?: string } } | null
 }
 
 export function HostQuoteSurface({
@@ -89,7 +98,17 @@ export function HostQuoteSurface({
   dismiss,
   clearSelection,
   inputActions,
+  useSession,
 }: HostQuoteSurfaceProps): ReactNode {
+  const enabled = useSession === undefined
+    ? true
+    : useSession((session) =>
+        session.removed !== true
+        && (session.subagent == null || session.subagent.address?.mode === 'continuable'),
+      )
+  useEffect(() => {
+    if (!enabled) dismiss?.()
+  }, [enabled, dismiss])
   const config = useSyncExternalStore(subscribeConfig, getConfig, getConfig)
   const pillRef = useRef<HTMLDivElement | null>(null)
   /** Width the row needs with its labels; only readable while they are painted. */
@@ -122,9 +141,10 @@ export function HostQuoteSurface({
    * One row: the Host's quote cell, then our actions.
    *
    * The quote cell sits immediately before 批注 so the two "take this text"
-   * actions read together; with merging off it is the only cell.
+   * actions read together. It stays even during the short frame between a
+   * config flip and the shadow entry's disposal, where `bridge` turns null.
    *
-   * Our own phases (comment, translate, side question, hand-off picker) open
+   * Our own phases (comment, translate, hand-off picker) open
    * their own surface. The Host pill does not know about them and never
    * dismisses on its own, so every cell closes it first, or two surfaces would
    * sit on top of each other. The native selection is left alone: the flows
@@ -150,6 +170,12 @@ export function HostQuoteSurface({
     const at = cells.findIndex((cell) => cell.key === 'annotate')
     return at < 0 ? [...cells, quoteCell] : [...cells.slice(0, at), quoteCell, ...cells.slice(at)]
   })()
+
+  // The Host's `quote` entry owns `conversation.chat.selection-actions`, and
+  // slot declarations are globally unique: shadowing that keyed cell cannot
+  // re-declare the child. While merged, our own side-question action replaces
+  // the official sidechat secondary button; with merging off this entry is
+  // disposed and the Host entry paints that child slot itself.
 
   // The chevron's target picker is painted by the coordinator; the pill only
   // hands over the request. It stays open underneath, so the row does not look
@@ -207,6 +233,8 @@ export function HostQuoteSurface({
     return () => observer.disconnect()
   }, [])
 
+  if (!enabled) return null
+
   return (
     <div ref={pillRef} className={styles.hostPill} onPointerDown={guardSurfacePress}>
       <ActionRow
@@ -214,8 +242,9 @@ export function HostQuoteSurface({
         stacked={false}
         compact={compact}
         onDestinations={destinations}
-        // The gear belongs to our row: with merging off the pill is the Host's
-        // own quote button and must not grow any of our chrome.
+        // The gear belongs to our row: during the brief fallback frame after
+        // merging turns off the pill is the Host's quote button only and must
+        // not grow any of our chrome.
         {...(actions.length > 0
           ? {
               onSettings: () => {
