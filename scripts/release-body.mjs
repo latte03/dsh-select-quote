@@ -47,17 +47,16 @@ for (let i = start + 1; i < lines.length; i += 1) {
 }
 
 const section = lines.slice(start + 1, end).join('\n').trim()
-if (section === '') {
-  console.error(`release-body: section for ${version} is empty`)
-  process.exit(1)
-}
-
 const compare = /\((https?:\/\/[^)]+\/compare\/[^)]+)\)/.exec(lines[start])?.[1]
 
 const narrativePath = join(root, 'docs', 'releases', `${version}.md`)
 const narrative = existsSync(narrativePath)
   ? readFileSync(narrativePath, 'utf8').trim()
   : ''
+if (section === '' && narrative === '') {
+  console.error(`release-body: section for ${version} is empty`)
+  process.exit(1)
+}
 
 const footer = [
   '## 安装 / 更新',
@@ -76,7 +75,7 @@ const footer = [
 
 const parts = []
 if (narrative !== '') parts.push(narrative)
-parts.push(['## 本次变化', '', section].join('\n'))
+if (section !== '') parts.push(['## 本次变化', '', section].join('\n'))
 parts.push(footer)
 
 process.stdout.write(`${parts.join('\n\n')}\n`)
