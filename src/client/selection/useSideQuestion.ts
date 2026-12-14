@@ -1,44 +1,31 @@
 /**
- * Side-question flow: the composer that asks a forked child about the quote,
- * its model seat and the send gesture. The transcript surface is the sidebar's;
- * this hook owns the question, its route and the fork call.
+ * Side-conversation flow: one click hands the latched quote to the official
+ * sidechat flow, which forks a child, quotes the passage into the child's
+ * composer draft and opens the right-Sidebar tab. The user keeps typing there.
  */
 
-import {
-  useCallback,
-  useMemo,
-  useState,
-  useSyncExternalStore,
-  type KeyboardEvent as ReactKeyboardEvent,
-  type MutableRefObject,
-} from 'react'
-import { getConfig, subscribeConfig } from '../config.ts'
+import { useCallback } from 'react'
 import { clearNativeSelection, type SelectionSnapshot } from '../dom/selection.ts'
 import { t } from '../i18n.ts'
-import type { ModelChoice } from '../model/types.ts'
 import { runtime } from '../runtime.ts'
 import { getAnnotations, removeAnnotation } from '../state/annotation-store.ts'
 import { selectionKeyOf } from '../state/handoff.ts'
-import { popoverEnter } from './popover-keys.ts'
-import type { SelectionPhase } from './useSelectionWatcher.ts'
+import { sideTaskFailureKey } from '../side-question/runSideQuestion.ts'
+import { showToast } from '../ui/toast.ts'
 
 export interface SideQuestionInput {
-  readonly phase: SelectionPhase
-  readonly activeRef: MutableRefObject<SelectionSnapshot | null>
   readonly hide: () => void
   readonly setStatus: (value: string | null) => void
-  readonly setActive: (snapshot: SelectionSnapshot) => void
-  readonly dismissMenu: () => boolean
-  readonly setPhase: (phase: SelectionPhase) => void
 }
 
 /**
  * Remove the pending draft annotations that stand for this selection.
  *
- * A pending item carries every source the selection resolved to; the side send
- * carries the same locator. Matching on `selectionKeyOf` keeps two annotations
- * of identical text from different messages apart, and falls back to plain text
- * when the snapshot has no locator (the selection missed the transcript model).
+ * A pending item carries every source the selection resolved to; the side
+ * conversation carries the same locator. Matching on `selectionKeyOf` keeps
+ * two annotations of identical text from different messages apart, and falls
+ * back to plain text when the snapshot has no locator (the selection missed
+ * the transcript model).
  */
 export function consumeQuote(
   target: {
@@ -70,115 +57,39 @@ export function consumeQuote(
   }
 }
 
-export function useSideQuestion(input: SideQuestionInput) {
-  const { phase, activeRef, hide, setStatus, setActive, dismissMenu, setPhase } = input
-  const [sideText, setSideText] = useState('')
-  /** `null` follows the main conversation's route. */
-  const [sideModel, setSideModel] = useState<ModelChoice | null>(null)
-  const [sending, setSending] = useState(false)
-  const config = useSyncExternalStore(subscribeConfig, getConfig, getConfig)
-
-  // Only the side composer offers a model override, so the session directory
-  // is resolved when that phase opens instead of for every selection. Reuse
-  // mode has no per-question route: the child keeps its creation model.
-  const sideDirectory = useMemo(
-    () =>
-      phase === 'side' && config.sideTaskMode === 'separate' && runtime.sessionId
-        ? runtime.modelDirectoryFor?.(runtime.sessionId)
-        : undefined,
-    [phase, config.sideTaskMode],
-  )
-
-  /** Open the side-task composer for the latched quote. */
+export function useSideQuestion({ hide, setStatus }: SideQuestionInput) {
+  /**
+   * Open an official side conversation with this selection quoted into its
+   * draft. The surface closes right away like the official action; a later
+   * failure is reported out of band because the selection is already gone.
+   */
   const open = useCallback(
     (snapshot: SelectionSnapshot) => {
-      if (!runtime.sideTask) {
+      const run = runtime.sideTask
+      if (!run) {
         setStatus(t('toolbar.sideTaskUnavailable'))
         return
       }
       setStatus(null)
-      // The popover renders from `active`; pin it to the range this surface
-      // latched instead of whatever a later refresh may have picked up.
-      setActive(snapshot)
-      setSideText('')
-      dismissMenu()
-      setPhase('side')
+      clearNativeSelection()
+      hide()
+      void run(snapshot).then(
+        () => {
+          // The quote now lives in the side conversation draft, so the pending
+          // card that stands for it must go too. `useSendIntercept` only
+          // watches the Host composer's own send gesture, and this action lives
+          // outside that card — without this the card would linger and ride
+          // along with the next ordinary message as a duplicate.
+          consumeQuote(snapshot)
+        },
+        (error) => {
+          showToast(t(sideTaskFailureKey(error)))
+          console.error('dsh-select-quote: side conversation failed', error)
+        },
+      )
     },
-    [dismissMenu, setActive, setPhase, setStatus],
+    [hide, setStatus],
   )
 
-  /**
-   * Send the typed question to the client root, which forks the main session,
-   * seeds the child and opens its native conversation in the right sidebar.
-   * The composer stays open (with the text) if the call fails.
-   */
-  const send = useCallback(() => {
-    const snapshot = activeRef.current
-    const question = sideText.trim()
-    if (!snapshot || !question || sending) return
-    const run = runtime.sideTask
-    if (!run) {
-      setStatus(t('toolbar.sideTaskUnavailable'))
-      return
-    }
-    setSending(true)
-    setStatus(null)
-    void run(snapshot, question, sideModel).then(
-      () => {
-        setSending(false)
-        clearNativeSelection()
-        // The quote just went out with the question, so the pending card that
-        // stands for it must go too. `useSendIntercept` only watches the Host
-        // composer's own send gesture, and this popover lives outside that
-        // card — without this the card would linger and ride along with the
-        // next ordinary message as a duplicate.
-        consumeQuote(snapshot)
-        hide()
-      },
-      (error) => {
-        setSending(false)
-        setStatus(t('toolbar.sideTaskFailed'))
-        console.error('dsh-select-quote: side task failed', error)
-      },
-    )
-  }, [activeRef, hide, sending, sideModel, sideText, setStatus])
-
-  const onKeyDown = useCallback(
-    (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
-      if (event.key === 'Escape') {
-        event.preventDefault()
-        hide()
-        return
-      }
-      // Enter and the Cmd/Ctrl chord both submit, exactly like the host
-      // composer's gesture; Shift+Enter is the browser's own line break and is
-      // left alone. This textarea lives outside the host composer, so neither
-      // surface sees the other's Enter.
-      const gesture = popoverEnter(event.nativeEvent)
-      if (gesture === 'submit') {
-        event.preventDefault()
-        send()
-      }
-    },
-    [hide, send],
-  )
-
-  const reset = useCallback(() => {
-    setSideText('')
-    setSideModel(null)
-    setSending(false)
-  }, [])
-
-  return {
-    sideText,
-    setSideText,
-    sideModel,
-    setSideModel,
-    sideDirectory,
-    sending,
-    open,
-    send,
-    onKeyDown,
-    reset,
-  }
+  return { open }
 }

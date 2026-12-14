@@ -8,9 +8,8 @@
  * packages cannot be required from a plugin, so the logic and styling live
  * here; the catalog and its projection still come from `ctx.modelDirectories`.
  *
- * One deliberate difference: choosing a model does not switch the conversation
- * route. The side task passes the choice as the child's `agentOptions`, so this
- * component reports through `onChange` and never calls `directory.select()`.
+ * The component only reports through `onChange`; the settings page persists
+ * the translation model, and never calls `directory.select()`.
  */
 import {
   useCallback,

@@ -1,269 +1,307 @@
 import { describe, expect, it } from 'vitest'
-import type { ModelChoice } from '../model/types.ts'
+import { SIDECHAT_KIND, sidechatAddress } from './official-sidechat.ts'
 import {
-  forgetSideFork,
-  isHiddenSideFork,
-  keepSideFork,
-  rememberSideFork,
-} from './fork-state.ts'
-import { SIDE_FORK_KIND, sideForkAddress } from './protocol.ts'
-import { forgetReusableFork, reusableForkFor, rememberReusableFork } from './reuse-state.ts'
-import { runSideQuestion, type SideQuestionHost } from './runSideQuestion.ts'
+  runSideQuestion,
+  sideTaskFailureKey,
+  SideQuestionError,
+  type SideQuestionHost,
+  type SideQuestionSessions,
+} from './runSideQuestion.ts'
 
 interface HostOptions {
   readonly parentId: string
   readonly childId: string
-  readonly archived?: string[]
-  readonly sendError?: Error
-  readonly selectError?: { code: string; message: string }
+  readonly forkError?: { code: string; message: string; details?: { sessionId?: string } }
+  readonly parentOrigin?: string
+  readonly quoteError?: Error
+  readonly listedLater?: boolean
+  readonly legacySidebar?: boolean
+  readonly archiveUnusedError?: Error
 }
 
 function makeHost(options: HostOptions) {
-  const byId: Record<string, object> = { [options.parentId]: {} }
-  const archived = new Set(options.archived ?? [])
+  const byId: Record<string, object> = {
+    [options.parentId]: options.parentOrigin === undefined ? {} : { origin: options.parentOrigin },
+  }
+  const listeners = new Set<() => void>()
+  const bindingCtx = { sessionScope: options.childId }
   const log = {
-    fork: [] as string[],
-    rename: [] as string[],
-    select: [] as ModelChoice[],
-    send: [] as string[],
+    fork: [] as { sessionId: string; titlePrefix?: string }[],
+    retain: [] as { id: string; options: Record<string, unknown> }[],
+    insertQuote: [] as { ctx: unknown; text: string }[],
+    openIn: [] as { sessionId: string; address: string; kind?: string }[],
     open: [] as { address: string; kind?: string }[],
-    archive: [] as string[],
-    unarchive: [] as string[],
+    archiveUnused: [] as string[],
     release: 0,
   }
-  const host: SideQuestionHost = {
-    sessions: {
-      list: {
-        getSnapshot: () => ({ ids: Object.keys(byId), byId }),
-      },
-      fork: async (forkOptions) => {
-        log.fork.push(forkOptions.sessionId)
-        byId[options.childId] = {}
-        forkOptions.onCreated?.(options.childId)
-        return options.childId
-      },
-      retain: () => ({
-        ready: Promise.resolve(),
-        binding: {
-          session: {
-            rename: async (title: string) => {
-              log.rename.push(title)
-              return { ok: true as const, value: { title, seq: 1 } }
-            },
-            prompt: async (content: readonly { readonly type: 'text'; readonly text: string }[]) => {
-              if (options.sendError !== undefined) {
-                return {
-                  ok: false as const,
-                  error: { code: 'prompt/failed', message: options.sendError.message },
-                }
-              }
-              log.send.push(content.map((part) => part.text).join(''))
-              return { ok: true as const, value: undefined }
-            },
-          },
-        },
-        release: () => { log.release += 1 },
-      }),
-    },
-    workspaces: {
-      list: { getSnapshot: () => ({ items: [], archivedSessionIds: [...archived] }) },
-    },
-    workspace: {
-      unarchiveSession: async (sessionId: string) => {
-        log.unarchive.push(sessionId)
-        archived.delete(sessionId)
-      },
-      archiveSession: async (sessionId: string) => {
-        log.archive.push(sessionId)
-      },
-    },
-    modelDirectories: {
-      directoryFor: () => ({
-        select: async (selection: ModelChoice) => {
-          log.select.push(selection)
-          return options.selectError === undefined
-            ? { ok: true as const, value: undefined }
-            : { ok: false as const, error: options.selectError }
-        },
-      }),
-    },
-    sidebar: {
-      openResource: (address, openOptions) => {
-        log.open.push({ address, kind: openOptions?.kind })
-      },
+  const list = {
+    getSnapshot: () => ({ ids: Object.keys(byId), byId }),
+    subscribe: (listener: () => void) => {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
     },
   }
-  return { host, log, archived }
+  const publishListed = (childId: string): void => {
+    byId[childId] = {}
+    for (const listener of [...listeners]) listener()
+  }
+  const sessions: SideQuestionSessions = {
+    list,
+    retain: (id, retainOptions) => {
+      log.retain.push({ id, options: retainOptions })
+      return {
+        binding: { ctx: bindingCtx },
+        release: () => { log.release += 1 },
+      }
+    },
+  }
+  const sidechat: SideQuestionHost['sidechat'] = {
+    fork: async (request) => {
+      log.fork.push(request)
+      if (options.forkError !== undefined) {
+        if (
+          options.forkError.code === 'session/workspace-attach-failed' &&
+          options.forkError.details?.sessionId !== undefined
+        ) {
+          publishListed(options.childId)
+        }
+        return { ok: false as const, error: options.forkError }
+      }
+      if (!options.listedLater) publishListed(options.childId)
+      return { ok: true as const, value: { sessionId: options.childId } }
+    },
+    archiveUnused: async ({ sessionId }) => {
+      if (options.archiveUnusedError !== undefined) throw options.archiveUnusedError
+      log.archiveUnused.push(sessionId)
+      return { ok: true as const, value: { archived: true } }
+    },
+  }
+  const conversation: SideQuestionHost['conversation'] = {
+    input: {
+      for: (ctx) => ({
+        insertQuote: (text) => {
+          log.insertQuote.push({ ctx, text })
+          if (options.quoteError !== undefined) throw options.quoteError
+          return true
+        },
+      }),
+    },
+  }
+  const sidebar: SideQuestionHost['sidebar'] = options.legacySidebar
+    ? {
+        openResource: (address, openOptions) => {
+          log.open.push({ address, kind: openOptions?.kind })
+        },
+      }
+    : {
+        openResourceIn: (sessionId, address, openOptions) => {
+          log.openIn.push({ sessionId, address, kind: openOptions?.kind })
+        },
+      }
+  const host: SideQuestionHost = {
+    sidechat,
+    sessions,
+    conversation,
+    sidebar,
+  }
+  return { host, log, publishListed, bindingCtx }
 }
 
-const model: ModelChoice = { provider: 'deepseek-account', model: 'deepseek-v4-pro', reasoningEffort: 'high' }
+describe('runSideQuestion over official sidechat', () => {
+  it('forks, quotes the selected text into the child draft, and opens the official tab', async () => {
+    const parentId = 'session-side-parent'
+    const childId = 'session-side-child'
+    const { host, log, bindingCtx } = makeHost({ parentId, childId })
 
-describe('runSideQuestion', () => {
-  it('creates, renames, routes, seeds, and reveals a separate side fork', async () => {
-    const parentId = 'session-side-parent-separate'
-    const childId = 'session-side-child-separate'
-    const { host, log } = makeHost({ parentId, childId })
     await runSideQuestion(host, {
       parentSessionId: parentId,
-      prompt: '为什么？',
-      label: '侧边提问 · 为什么',
-      model,
-      reuse: false,
+      quote: '被选中的原文',
+      label: '在侧边提问',
     })
 
-    expect(log.fork).toEqual([parentId])
-    expect(log.rename).toEqual(['侧边提问 · 为什么'])
-    expect(log.select).toEqual([model])
-    expect(log.send).toEqual(['为什么？'])
-    expect(log.open).toEqual([{
-      address: sideForkAddress(childId),
-      kind: SIDE_FORK_KIND,
+    expect(log.fork).toEqual([{
+      sessionId: parentId,
+      titlePrefix: '在侧边提问',
     }])
+    expect(log.retain).toEqual([{
+      id: childId,
+      options: {
+        source: 'selectQuoteSideQuestion',
+        facets: { conversation: true },
+        connection: false,
+      },
+    }])
+    expect(log.insertQuote).toEqual([{ ctx: bindingCtx, text: '被选中的原文' }])
+    expect(log.openIn).toEqual([{
+      sessionId: parentId,
+      address: sidechatAddress(childId),
+      kind: SIDECHAT_KIND,
+    }])
+    expect(log.open).toEqual([])
     expect(log.release).toBe(1)
-    expect(log.archive).toEqual([])
-    expect(isHiddenSideFork(childId)).toBe(true)
-    forgetSideFork(childId)
+    expect(log.archiveUnused).toEqual([])
   })
 
-  it('reuses one fork in reuse mode and only renames the first creation', async () => {
-    const parentId = 'session-side-parent-reuse'
-    const childId = 'session-side-child-reuse'
-    const { host, log } = makeHost({ parentId, childId })
-    await runSideQuestion(host, {
-      parentSessionId: parentId,
-      prompt: '第一问',
-      label: '侧边提问 · 第一问',
-      model,
-      reuse: true,
-    })
-    await runSideQuestion(host, {
-      parentSessionId: parentId,
-      prompt: '第二问',
-      label: '侧边提问 · 第二问',
-      model: null,
-      reuse: true,
+  it('waits for the child to appear in the client session list before retaining it', async () => {
+    const parentId = 'session-side-parent-late'
+    const childId = 'session-side-child-late'
+    const { host, log, publishListed } = makeHost({
+      parentId,
+      childId,
+      listedLater: true,
     })
 
-    expect(log.fork).toEqual([parentId])
-    expect(log.rename).toEqual(['侧边提问 · 第一问'])
-    expect(log.select).toEqual([model])
-    expect(log.send).toEqual(['第一问', '第二问'])
-    expect(log.open).toHaveLength(2)
-    expect(reusableForkFor(parentId)).toBe(childId)
-    forgetSideFork(childId)
-    forgetReusableFork(parentId)
+    const done = runSideQuestion(host, {
+      parentSessionId: parentId,
+      quote: '稍后出现',
+      label: '侧边提问',
+    })
+    await Promise.resolve()
+    expect(log.fork).toHaveLength(1)
+    expect(log.retain).toEqual([])
+
+    publishListed(childId)
+    await done
+
+    expect(log.retain).toHaveLength(1)
+    expect(log.insertQuote).toEqual([{ ctx: expect.anything(), text: '稍后出现' }])
+    expect(log.openIn).toEqual([{
+      sessionId: parentId,
+      address: sidechatAddress(childId),
+      kind: SIDECHAT_KIND,
+    }])
   })
 
-  it('replaces a remembered fork whose Session no longer exists', async () => {
-    const parentId = 'session-side-parent-stale'
-    const missingId = 'session-side-child-missing'
-    const childId = 'session-side-child-stale-new'
-    rememberReusableFork(parentId, missingId)
-    const { host, log } = makeHost({ parentId, childId })
-    await runSideQuestion(host, {
-      parentSessionId: parentId,
-      prompt: '重新开始',
-      label: '侧边提问 · 重新开始',
-      model: null,
-      reuse: true,
-    })
-
-    expect(log.fork).toEqual([parentId])
-    expect(reusableForkFor(parentId)).toBe(childId)
-    forgetSideFork(childId)
-    forgetReusableFork(parentId)
-  })
-
-  it('reopens an archived reused fork before sending', async () => {
-    const parentId = 'session-side-parent-archived'
-    const childId = 'session-side-child-archived'
-    rememberReusableFork(parentId, childId)
+  it('still opens the child when the host reports a workspace attach failure', async () => {
+    const parentId = 'session-side-parent-attach'
+    const childId = 'session-side-child-attach'
     const { host, log } = makeHost({
       parentId,
       childId,
-      archived: [childId],
-    })
-    // The Session is catalogued even while archived.
-    ;(host.sessions.list.getSnapshot().byId as Record<string, object>)[childId] = {}
-    await runSideQuestion(host, {
-      parentSessionId: parentId,
-      prompt: '继续问',
-      label: '侧边提问 · 继续问',
-      model: null,
-      reuse: true,
+      forkError: {
+        code: 'session/workspace-attach-failed',
+        message: 'workspace unavailable',
+        details: { sessionId: childId },
+      },
     })
 
-    expect(log.unarchive).toEqual([childId])
+    await runSideQuestion(host, {
+      parentSessionId: parentId,
+      quote: '仍然打开',
+      label: '侧边提问',
+    })
+
+    expect(log.insertQuote).toEqual([{ ctx: expect.anything(), text: '仍然打开' }])
+    expect(log.openIn).toEqual([{
+      sessionId: parentId,
+      address: sidechatAddress(childId),
+      kind: SIDECHAT_KIND,
+    }])
+  })
+
+  it('throws the host refusal without creating or archiving anything', async () => {
+    const parentId = 'session-side-parent-refused'
+    const { host, log } = makeHost({
+      parentId,
+      childId: 'session-side-child-refused',
+      forkError: { code: 'session/fork-unavailable', message: 'no started turn' },
+    })
+
+    await expect(runSideQuestion(host, {
+      parentSessionId: parentId,
+      quote: '无法创建',
+      label: '侧边提问',
+    })).rejects.toThrow('session/fork-unavailable')
+
+    expect(log.retain).toEqual([])
+    expect(log.insertQuote).toEqual([])
+    expect(log.openIn).toEqual([])
+    expect(log.archiveUnused).toEqual([])
+  })
+
+  it('archives the unused child and releases the binding when seeding the draft fails', async () => {
+    const parentId = 'session-side-parent-quote-fail'
+    const childId = 'session-side-child-quote-fail'
+    const { host, log } = makeHost({
+      parentId,
+      childId,
+      quoteError: new Error('composer unavailable'),
+    })
+
+    await expect(runSideQuestion(host, {
+      parentSessionId: parentId,
+      quote: '插不进去',
+      label: '侧边提问',
+    })).rejects.toThrow('composer unavailable')
+
+    expect(log.openIn).toEqual([])
+    expect(log.release).toBe(1)
+    expect(log.archiveUnused).toEqual([childId])
+  })
+
+  it('does not mask the original failure when cleanup fails', async () => {
+    const parentId = 'session-side-parent-cleanup-fail'
+    const childId = 'session-side-child-cleanup-fail'
+    const { host } = makeHost({
+      parentId,
+      childId,
+      quoteError: new Error('composer unavailable'),
+      archiveUnusedError: new Error('cleanup offline'),
+    })
+
+    await expect(runSideQuestion(host, {
+      parentSessionId: parentId,
+      quote: '插不进去',
+      label: '侧边提问',
+    })).rejects.toThrow('composer unavailable')
+  })
+
+  it('falls back to openResource when the sidebar has no openResourceIn', async () => {
+    const parentId = 'session-side-parent-legacy'
+    const childId = 'session-side-child-legacy'
+    const { host, log } = makeHost({ parentId, childId, legacySidebar: true })
+
+    await runSideQuestion(host, {
+      parentSessionId: parentId,
+      quote: '兼容打开',
+      label: '侧边提问',
+    })
+
+    expect(log.open).toEqual([{
+      address: sidechatAddress(childId),
+      kind: SIDECHAT_KIND,
+    }])
+  })
+
+  it('refuses an embedded source before calling the remote', async () => {
+    for (const origin of ['side', 'subagent']) {
+      const { host, log } = makeHost({ parentId: 'parent', childId: 'child', parentOrigin: origin })
+      await expect(runSideQuestion(host, {
+        parentSessionId: 'parent',
+        quote: 'x',
+        label: '侧边提问',
+      })).rejects.toMatchObject({ code: 'gateway/bad-request' })
+      expect(log.fork).toEqual([])
+    }
+  })
+
+  it('maps host refusals to specific toast messages', () => {
+    expect(sideTaskFailureKey(new SideQuestionError('session/fork-unavailable', 'no turn')))
+      .toBe('toolbar.sideTaskNoTurn')
+    expect(sideTaskFailureKey(new SideQuestionError('gateway/bad-request', 'nested')))
+      .toBe('toolbar.sideTaskUnsupported')
+    expect(sideTaskFailureKey(new SideQuestionError('gateway/internal', 'boom')))
+      .toBe('toolbar.sideTaskFailed')
+    expect(sideTaskFailureKey(new Error('unknown'))).toBe('toolbar.sideTaskFailed')
+  })
+
+  it('rejects without calling the remote when there is no active session', async () => {
+    const { host, log } = makeHost({ parentId: 'parent', childId: 'child' })
+    await expect(runSideQuestion(host, {
+      parentSessionId: '',
+      quote: 'x',
+      label: '侧边提问',
+    })).rejects.toThrow('no active session')
     expect(log.fork).toEqual([])
-    expect(log.send).toEqual(['继续问'])
-    forgetSideFork(childId)
-    forgetReusableFork(parentId)
-  })
-
-  it('does not hide a kept reused fork again', async () => {
-    const parentId = 'session-side-parent-kept'
-    const childId = 'session-side-child-kept'
-    rememberReusableFork(parentId, childId)
-    rememberSideFork(childId)
-    keepSideFork(childId)
-    const { host } = makeHost({ parentId, childId })
-    ;(host.sessions.list.getSnapshot().byId as Record<string, object>)[childId] = {}
-    await runSideQuestion(host, {
-      parentSessionId: parentId,
-      prompt: '保留后继续',
-      label: '侧边提问 · 保留后继续',
-      model: null,
-      reuse: true,
-    })
-
-    expect(isHiddenSideFork(childId)).toBe(false)
-    forgetSideFork(childId)
-    forgetReusableFork(parentId)
-  })
-
-  it('archives a newly created fork when model selection fails', async () => {
-    const parentId = 'session-side-parent-model-fail'
-    const childId = 'session-side-child-model-fail'
-    const { host, log } = makeHost({
-      parentId,
-      childId,
-      selectError: { code: 'llm/route-invalid', message: 'no route' },
-    })
-    await expect(runSideQuestion(host, {
-      parentSessionId: parentId,
-      prompt: '换个模型',
-      label: '侧边提问 · 换个模型',
-      model,
-      reuse: false,
-    })).rejects.toThrow('side fork model selection failed')
-
-    expect(log.send).toEqual([])
-    expect(log.open).toEqual([])
-    expect(log.archive).toEqual([childId])
-    expect(log.release).toBe(1)
-    expect(isHiddenSideFork(childId)).toBe(false)
-    forgetSideFork(childId)
-  })
-
-  it('archives a newly created fork when the first prompt is refused', async () => {
-    const parentId = 'session-side-parent-send-fail'
-    const childId = 'session-side-child-send-fail'
-    const { host, log } = makeHost({
-      parentId,
-      childId,
-      sendError: new Error('queue full'),
-    })
-    await expect(runSideQuestion(host, {
-      parentSessionId: parentId,
-      prompt: '发不出去',
-      label: '侧边提问 · 发不出去',
-      model: null,
-      reuse: false,
-    })).rejects.toThrow('queue full')
-
-    expect(log.open).toEqual([])
-    expect(log.archive).toEqual([childId])
-    expect(isHiddenSideFork(childId)).toBe(false)
-    forgetSideFork(childId)
   })
 })

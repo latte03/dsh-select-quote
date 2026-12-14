@@ -1,6 +1,6 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { QuoteCard } from './composer/AnnotationPanel.tsx'
-import { attachConfigForm, getConfig, isConfigReady, subscribeConfig } from './config.ts'
+import { attachConfigForm, getConfig, subscribeConfig } from './config.ts'
 import { SelectionToolbar } from './selection/SelectionToolbar.tsx'
 import { HostQuoteSurface } from './selection/HostQuoteSurface.tsx'
 import { ConfigRow } from './settings/ConfigRow.tsx'
@@ -20,7 +20,6 @@ import {
 import { bindAnnotationMarkPreview } from './dom/chipPreview.ts'
 import { watchDocumentAnnotations } from './dom/document-overlay.ts'
 import { watchSubmissionEcho } from './dom/stripSubmissionEcho.ts'
-import { composeQuotedMessage, previewTitle } from './protocol/annotation-protocol.ts'
 import {
   bindLocale,
   DICTIONARIES,
@@ -35,11 +34,8 @@ import type { TranslateStreamEvent } from '../shared/plugin-remote.ts'
 import { ensureToolbarStyles } from './styles.ts'
 import { disposeToast } from './ui/toast.ts'
 import type { SelectionSnapshot } from './dom/selection.ts'
-import type { ModelChoice, ModelGroup } from './model/types.ts'
-import { installSideForkChat } from './side-question/fork-chat.tsx'
-import { isKnownSideFork } from './side-question/fork-state.ts'
-import { runSideForkRetention, type SideForkRetentionApi } from './side-question/retention.ts'
-import { runSideQuestion } from './side-question/runSideQuestion.ts'
+import type { ModelGroup } from './model/types.ts'
+import { runSideQuestion, SideQuestionError, type SidechatRemoteApi } from './side-question/runSideQuestion.ts'
 import { runtime, setHandoffHost, type SidebarRightApi } from './runtime.ts'
 import {
   MAX_TRANSLATE_CHARS,
@@ -180,9 +176,9 @@ function registerHistoryCard(ctx: Context): void {
         // Elect on user rows only; steering and pending rows never render this
         // seat, so a null selection there is simply "nothing to decorate".
         //
-        // A missing `source.rpcId` is NOT a reason to decline: a side question's
-        // activation prompt is submitted with `source: { kind: 'user' }` only,
-        // and the card resolves that row through its chat flow key instead.
+        // A missing `source.rpcId` is NOT a reason to decline: a host-local
+        // prompt can be submitted with `source: { kind: 'user' }` only, and the
+        // card resolves that row through its chat flow key instead.
         select: (owner: unknown) => {
           const seat = owner as { kind?: string }
           return seat?.kind === 'user' ? owner : null
@@ -223,77 +219,55 @@ function applyBody(ctx: Context): void {
     }
   }, 'dsh-select-quote: document annotation persistence')
 
-  // The side question is an ordinary Session fork with a native sidebar chat;
-  // the fork row stays out of the catalog until the user keeps it.
-  ctx.inject(
-    ['sessions', 'resources', 'sidebarRightTabs', 'sidebarRight', 'workspaces', 'uiWorkspace'],
-    (scope) => {
-      installSideForkChat(scope)
-      const modelDirectories = scope.get('modelDirectories') as
-        | Context['modelDirectories']
-        | undefined
-      const openSideTask = async (
-        snapshot: SelectionSnapshot,
-        question: string,
-        model: ModelChoice | null,
-      ): Promise<void> => {
-        const sessionId = runtime.sessionId
-        if (!sessionId) throw new Error('no active session')
-        const source = snapshot.source
-        const prompt = composeQuotedMessage(question, {
-          text: snapshot.text,
-          ...(source === undefined
-            ? {}
-            : {
-                source: {
-                  text: snapshot.text,
-                  messageId: source.messageId,
-                  messageKind: source.messageKind,
-                  startOffset: source.startOffset,
-                  endOffset: source.endOffset,
-                },
-              }),
-        })
-        const excerpt = previewTitle(question, 24)
-        const label = excerpt
-          ? `${t('toolbar.askInSide')} · ${excerpt}`
-          : t('toolbar.askInSide')
-        const reuse = getConfig().sideTaskMode === 'reuse'
-        await runSideQuestion(
-          {
-            sessions: scope.sessions,
-            workspaces: scope.workspaces,
-            workspace: scope.uiWorkspace,
-            modelDirectories,
-            sidebar: scope.sidebarRight,
-          },
-          {
-            parentSessionId: sessionId,
-            prompt,
-            label,
-            model: reuse ? null : model,
-            reuse,
-          },
-        )
-      }
-      runtime.sideTask = openSideTask
-      scope.effect(
-        () => () => {
-          if (runtime.sideTask === openSideTask) delete runtime.sideTask
-        },
-        'dsh-select-quote: side task',
-      )
-    },
-  )
-
-  // A side fork is an ordinary Session rendered in the sidebar; it must not
-  // steal the main binding from the root selection toolbar.
-  ctx.effect(() => {
-    runtime.isSidebarForkSession = isKnownSideFork
-    return () => {
-      delete runtime.isSidebarForkSession
+  // Side questions ride on the official experimental sidechat plugin bundled
+  // with this package. `remote.sidechat` is the availability probe, and its
+  // `sidechat` resource owns the right-Sidebar tab, title, source-session
+  // listing and cleanup. This plugin keeps only the selection entry: clicking
+  // it runs the official flow (fork, quote text seeded into the child's draft,
+  // open the Sidebar tab) so the user continues typing in that draft.
+  ctx.inject(['remote', 'remote.sidechat', 'sessions', 'sidebarRight', 'conversation'], (scope) => {
+    const sidechat = scope.get('remote.sidechat') as SidechatRemoteApi | undefined
+    if (sidechat === undefined) return
+    const conversation = scope.get('conversation') as Context['conversation'] | undefined
+    if (conversation === undefined) return
+    const sessions = {
+      list: {
+        getSnapshot: () => scope.sessions.list.getSnapshot(),
+        subscribe: (listener: () => void) =>
+          scope.sessions.list.subscribe?.(listener) ?? (() => {}),
+      },
+      retain: (id: string, options: Parameters<Context['sessions']['retain']>[1]) =>
+        scope.sessions.retain(id, options),
     }
-  }, 'dsh-select-quote: side fork session guard')
+    const sidebar = scope.sidebarRight
+    const openSideTask = async (snapshot: SelectionSnapshot): Promise<void> => {
+      // Right after a hot reload the root bridge may not have re-published the
+      // session id yet; the mounted main conversation is the same source the
+      // official sidechat action forks from.
+      const sessionId = runtime.sessionId ?? sidebar.mounted?.getSnapshot?.()
+      if (!sessionId) throw new SideQuestionError('no-active-session', 'no active session')
+      await runSideQuestion(
+        {
+          sidechat,
+          sessions,
+          conversation,
+          sidebar,
+        },
+        {
+          parentSessionId: sessionId,
+          quote: snapshot.text,
+          label: t('toolbar.askInSide'),
+        },
+      )
+    }
+    runtime.sideTask = openSideTask
+    scope.effect(
+      () => () => {
+        if (runtime.sideTask === openSideTask) delete runtime.sideTask
+      },
+      'dsh-select-quote: side task',
+    )
+  })
 
   // Dictionary registrations are owned effects; the fallback chain must end at
   // `en`, and both shipped host locales are required in one typed call.
@@ -394,18 +368,21 @@ function applyBody(ctx: Context): void {
     installSelectionShortcut(scope)
   })
 
-  // Tell the session bridge which sessions are subagent conversations. A
-  // sidebar chat mounts this plugin's composer overlay for the child session;
-  // binding that child would point the root toolbar (and the side-task parent)
-  // at a session the host refuses to fork ("owned by subagent routing").
+  // Tell the session bridge which sessions are embedded conversations. Both a
+  // subagent chat and an official side conversation mount this plugin's
+  // composer overlay; binding either would point the root toolbar, annotations
+  // and side-conversation parent at a child the host will not fork from.
   ctx.inject(['sessions'], (scope) => {
-    runtime.isSubagentSession = (sessionId) =>
-      scope.sessions.list.getSnapshot().byId[sessionId]?.origin === 'subagent'
+    const originOf = (sessionId: string) =>
+      scope.sessions.list.getSnapshot().byId[sessionId]?.origin
+    runtime.isSubagentSession = (sessionId) => originOf(sessionId) === 'subagent'
+    runtime.isSidebarForkSession = (sessionId) => originOf(sessionId) === 'side'
     scope.effect(
       () => () => {
         delete runtime.isSubagentSession
+        delete runtime.isSidebarForkSession
       },
-      'dsh-select-quote: subagent session guard',
+      'dsh-select-quote: embedded session guards',
     )
   })
 
@@ -442,10 +419,10 @@ function applyBody(ctx: Context): void {
     )
   })
 
-  // Read face of the model catalog for the side-task picker. The directory is
-  // cached per session and unknown sessions throw, so a stale id just means no
-  // picker this time; selection itself stays local (the child gets the choice
-  // through agentOptions instead of switching this session's route).
+  // Read face of the per-session model catalog, used as the settings page's
+  // translation-model fallback on hosts without the global catalog. The
+  // directory is cached per session and unknown sessions throw, so a stale id
+  // simply leaves the picker empty.
   ctx.inject(['modelDirectories'], (scope) => {
     runtime.modelDirectoryFor = (sessionId) => {
       try {
@@ -496,25 +473,16 @@ function applyBody(ctx: Context): void {
   })
 
   /**
-   * Translation runs one direct model call with no conversation context, and
-   * side-fork retention asks the Host to unlink old archived forks. Both are
-   * direct Remote namespaces.
+   * Translation runs one direct model call with no conversation context.
    *
-   * `$mount` installs each namespace as its own dynamic service
-   * (`remote.<namespace>`); the mount callback reads it back by that key, so
-   * the entry point only exists once its namespace is actually callable.
+   * `$mount` installs the namespace as a dynamic service
+   * (`remote.selectQuoteTranslate`); the mount callback reads it back by that
+   * key, so the entry point only exists once its namespace is actually callable.
    */
   ctx.inject(['remote'], (scope) => {
     scope.effect(() => {
       let dispose: (() => Promise<void>) | undefined
       let stopped = false
-      let stopConfig: (() => void) | undefined
-      let stopWorkspaces: (() => void) | undefined
-      let retentionKey = ''
-      let retentionRunning = false
-      let retentionPending = false
-      let retentionRetries = 0
-      let retentionTimer: ReturnType<typeof setTimeout> | undefined
       let publishedTranslate:
         | ((
             snapshot: SelectionSnapshot,
@@ -524,73 +492,10 @@ function applyBody(ctx: Context): void {
           ) => Promise<void>)
         | undefined
 
-      /**
-       * Archived forks are invisible, so their logs otherwise accumulate
-       * forever. Config readiness gates this because the defaults must not
-       * delete anything before the Host sent the form.
-       *
-       * The run is keyed on the period *and* the archive set: the workspace
-       * catalog hydrates after activation, so the startup pass can see an
-       * empty archive list. Keying on both makes that pass redo itself when
-       * the real set lands (the list subscription below) instead of retiring
-       * the period against empty data for the whole page life.
-       */
-      const runRetention = (): void => {
-        if (stopped || !isConfigReady()) return
-        const days = getConfig().sideForkRetentionDays
-        if (days <= 0) return
-        const api = scope.get('remote.selectQuoteSideForkRetention') as
-          | SideForkRetentionApi
-          | undefined
-        if (api === undefined || typeof api.prune !== 'function') return
-        // Retention is the only path that needs the catalog services. Looking
-        // them up here keeps translation mountable on a shell without them.
-        const sessions = scope.get('sessions') as Context['sessions'] | undefined
-        const workspaces = scope.get('workspaces') as Context['workspaces'] | undefined
-        if (sessions === undefined || workspaces === undefined) return
-        const archivedIds = workspaces.list.getSnapshot().archivedSessionIds ?? []
-        const key = `${days}|${archivedIds.join(',')}`
-        if (key === retentionKey) return
-        if (retentionRunning) {
-          retentionPending = true
-          return
-        }
-        retentionKey = key
-        retentionRunning = true
-        void runSideForkRetention({
-          days,
-          api,
-          archivedIds,
-          summaries: sessions.list.getSnapshot().byId,
-        }).then(() => {
-          retentionRetries = 0
-        }).catch((error) => {
-          // Boot can abort the first call while the gateway settles; retry a
-          // bounded number of times instead of leaving this period unapplied
-          // until the user happens to change a setting.
-          retentionKey = ''
-          console.warn('dsh-select-quote: side-fork retention failed', error)
-          if (!stopped && retentionRetries < 2 && retentionTimer === undefined) {
-            retentionRetries += 1
-            retentionTimer = setTimeout(() => {
-              retentionTimer = undefined
-              runRetention()
-            }, 5000)
-          }
-        }).finally(() => {
-          retentionRunning = false
-          if (retentionPending) {
-            retentionPending = false
-            runRetention()
-          }
-        })
-      }
-
       const publish = (): void => {
         const translateApi = scope.get('remote.selectQuoteTranslate') as
           | TranslateRemoteApi
           | undefined
-        runRetention()
         if (translateApi !== undefined) {
           const translate = async (
             snapshot: SelectionSnapshot,
@@ -654,10 +559,6 @@ function applyBody(ctx: Context): void {
         }
       }
 
-      stopConfig = subscribeConfig(runRetention)
-      // The archive set lands after activation; a change (including the first
-      // hydration) re-runs retention under the new key.
-      stopWorkspaces = scope.get('workspaces')?.list?.subscribe?.(runRetention)
       void scope.remote.$mount(pluginRemote).then(
         (value) => {
           if (stopped) {
@@ -674,9 +575,6 @@ function applyBody(ctx: Context): void {
 
       return () => {
         stopped = true
-        stopConfig?.()
-        stopWorkspaces?.()
-        if (retentionTimer !== undefined) clearTimeout(retentionTimer)
         if (publishedTranslate !== undefined && runtime.translate === publishedTranslate) {
           delete runtime.translate
         }
@@ -792,20 +690,43 @@ function applyBody(ctx: Context): void {
   // and the Host's own `message-quotes` holds key `quote` at the default
   // priority 0. Registering the same key at -1 shadows it (the lowest priority
   // renders), which is the only way to put our buttons next to the Host's quote
-  // button — one entry per key, so it cannot be an addition. The component
-  // always paints the quote button faithfully and adds our action row only when
-  // `mergeHostSurface` is on, so registration is unconditional and the config
-  // decides what the pill contains.
-  ctx.slots.inject('conversation.chat.text-interaction', () =>
-    ctx.slots.register(
-      {
-        name: 'conversation.chat.text-interaction',
-        key: 'quote',
-        priority: -1,
-      },
-      HostQuoteSurface,
-    ),
-  )
+  // button — one entry per key, so it cannot be an addition.
+  //
+  // Only shadow while `mergeHostSurface` is on. With it off the Host's own
+  // entry renders the untouched pill — including its child slot
+  // `conversation.chat.selection-actions`, where the official sidechat
+  // selection action lives — and our own toolbar/menu is the separate surface.
+  ctx.slots.inject('conversation.chat.text-interaction', () => {
+    let disposeShadow: (() => void) | null = null
+    const syncShadow = (): void => {
+      const merge = getConfig().mergeHostSurface
+      if (merge && disposeShadow === null) {
+        disposeShadow = ctx.slots.register(
+          {
+            name: 'conversation.chat.text-interaction',
+            key: 'quote',
+            priority: -1,
+            // Slot declarations are global and one-declarer-only: the Host's
+            // quote entry keeps owning `conversation.chat.selection-actions`,
+            // so this shadow must not re-declare it. Our side-question action
+            // replaces the official secondary button inside our row.
+          },
+          HostQuoteSurface,
+        )
+      } else if (!merge && disposeShadow !== null) {
+        const dispose = disposeShadow
+        disposeShadow = null
+        dispose()
+      }
+    }
+    syncShadow()
+    const unsubscribe = subscribeConfig(syncShadow)
+    return () => {
+      unsubscribe()
+      disposeShadow?.()
+      disposeShadow = null
+    }
+  })
 
   // The gear in the selection row jumps to this plugin's page in the Host's
   // plugin panel — that page is where the `plugins.bundle.config` section is

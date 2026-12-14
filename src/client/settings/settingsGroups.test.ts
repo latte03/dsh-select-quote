@@ -39,7 +39,6 @@ describe('settings groups', () => {
       'entry',
       'buttons',
       'translate',
-      'side',
       'shortcut',
     ])
     const labels = SETTINGS_GROUPS.map((group) => group.labelKey)

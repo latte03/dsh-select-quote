@@ -78,10 +78,10 @@ function blocksToText(content: unknown): string {
 /**
  * The message text for one chat flow key.
  *
- * The activation prompt a side question sends carries `source: { kind: "user" }`
- * with **no rpcId** (the Host's `startLocal` submits it that way), so the rpcId
- * match cannot find it. The row's own `data-chat-flow-key` is the durable key
- * into `nodes.byKey`, which resolves it exactly instead of guessing.
+ * Rows submitted without an rpcId (some Host-local prompts carry only
+ * `source: { kind: "user" }`) cannot use the rpcId match. The row's own
+ * `data-chat-flow-key` is the durable key into `nodes.byKey`, which resolves
+ * it exactly instead of guessing.
  */
 export function chatNodeTextOf(
   state: ChatStateLike | undefined,

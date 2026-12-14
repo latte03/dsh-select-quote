@@ -1,4 +1,4 @@
-/** Comment composer, side-task and translation popovers.
+/** Comment composer, hand-off and translation popovers.
  *
  * Layer 3 module; the entry concatenates component modules in source order
  * (the cascade depends on it).
@@ -21,12 +21,6 @@ export const COMPOSER_CSS = `
   pointer-events: auto;
 }
 
-/* The side-task step carries a quoted annotation plus the model seat; the extra
-   width keeps both readable without changing the comment step's footprint. */
-.dsq_commentPopSide {
-  width: min(384px, calc(100vw - 24px));
-}
-
 .dsq_commentInput {
   min-height: 64px;
   resize: none;
@@ -37,8 +31,8 @@ export const COMPOSER_CSS = `
   gap: 6px;
 }
 
-/* Side-task composer: the referenced passage reuses the annotation summary's
-   shell, and the footer is the Host composer's model-left / send-right row. */
+/* Touch hand-off sheet: the referenced passage reuses the annotation summary's
+   shell. */
 .dsq_sideQuote {
   align-items: flex-start;
   width: 100%;
@@ -54,11 +48,6 @@ export const COMPOSER_CSS = `
   word-break: break-word;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
-}
-
-.dsq_sideFooter {
-  justify-content: space-between;
-  gap: 8px;
 }
 
 /* Translation: a wider comment popover with a language trigger and a result

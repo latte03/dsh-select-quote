@@ -57,7 +57,7 @@ export function useCommentPlacement({
   // so it never flashes at the host's origin. Scroll itself does not need a
   // re-place — content coordinates already follow the selection.
   useLayoutEffect(() => {
-    if (phase === 'comment' || phase === 'handoff' || phase === 'side' || phase === 'translate') {
+    if (phase === 'comment' || phase === 'handoff' || phase === 'translate') {
       place()
     }
   }, [phase, place])

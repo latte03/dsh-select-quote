@@ -14,13 +14,13 @@
  *
  *  1. `source.rpcId` — a user submission or a `subagents.prompt` delivery both
  *     carry one, and the durable node keeps it in `data.source`.
- *  2. the row's own `data-chat-flow-key` — the activation prompt of a side
- *     question is submitted as `source: { kind: 'user' }`, with **no rpcId**.
+ *  2. the row's own `data-chat-flow-key` — a prompt submitted as
+ *     `source: { kind: 'user' }` carries **no rpcId**.
  *
  * A subagent session is a fork of its parent: every copied message keeps the
  * parent's rpcId, so those rows would re-render the parent's cards inside the
- * child. Inherited rows are hidden there; only the child's own question (the
- * rpcId-less activation) decorates.
+ * child. Inherited rows are hidden there; only the child's own messages
+ * decorate.
  */
 
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -106,10 +106,11 @@ export function UserBeforeCard({
   // A subagent child copies the parent's transcript verbatim. Those rows still
   // carry the parent's rpcId, so their cards would show up a second time inside
   // the child — the parent's annotations leaking into a conversation that never
-  // wrote them. Keep the decoration to the child's own question. A side fork is
-  // also a verbatim copy, but its own question has a fresh rpcId, so suppress
-  // inherited cards only for the subagent origin; the side fork keeps the
-  // copied context visible and still marks its quote as a side question.
+  // wrote them. Keep the decoration to the child's own question. An official
+  // side conversation (origin: 'side') is also a verbatim copy, but its own
+  // question has a fresh rpcId, so suppress inherited cards only for the
+  // subagent origin; the side conversation keeps the copied context visible
+  // and still marks its quote as a side question.
   const isSubagent = sessionId !== undefined && runtime.isSubagentSession?.(sessionId) === true
   const isSideFork = sessionId !== undefined && runtime.isSidebarForkSession?.(sessionId) === true
   const embedded = isSubagent || isSideFork

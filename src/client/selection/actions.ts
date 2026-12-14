@@ -115,7 +115,7 @@ export interface SelectionActionVisibility {
   readonly hideTranslate?: boolean
   /** Hide the Copy entry (settings switch). */
   readonly hideCopy?: boolean
-  /** Hide the side-task question entry (settings switch). */
+  /** Hide the side-conversation entry (settings switch). */
   readonly hideSide?: boolean
   /**
    * Hide the annotation entry (settings switch). The chevron and the menu's
@@ -131,7 +131,7 @@ export interface SelectionActionVisibility {
  */
 /** Runtime bridges that decide whether an entry point can actually run. */
 export interface SelectionActionAvailability {
-  /** `runtime.sideTask` is published by the Remote mount. */
+  /** `runtime.sideTask` is published while sidechat and conversation are live. */
   readonly sideTask?: boolean
   /** `runtime.translate` is published by the Remote mount. */
   readonly translate?: boolean

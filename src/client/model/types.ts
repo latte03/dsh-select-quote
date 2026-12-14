@@ -1,4 +1,4 @@
-/** Model catalog faces shared by the picker and the side-task bridge. */
+/** Model catalog faces shared by the picker, settings and fallback directory. */
 
 /** One provider/model route; an omitted effort means the model's default. */
 export interface ModelChoice {

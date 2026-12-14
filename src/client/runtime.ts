@@ -9,7 +9,7 @@
  * back into the mounted toolbar; that bridge is published here as well.
  */
 import type { SelectionSnapshot } from './dom/selection.ts'
-import type { ModelChoice, ModelDirectoryFace, ModelGroup } from './model/types.ts'
+import type { ModelDirectoryFace, ModelGroup } from './model/types.ts'
 import type { TranslateLanguage } from './translate.ts'
 import type { TranslateStreamEvent } from '../shared/plugin-remote.ts'
 import type {
@@ -45,6 +45,11 @@ export interface HandoffHost {
 
 export interface SidebarRightApi {
   openResource(address: string, options: { kind: string }): void
+  openResourceIn?(
+    sessionId: string,
+    address: string,
+    options?: { kind?: string },
+  ): void
 }
 
 const handoffHostListeners = new Set<() => void>()
@@ -67,15 +72,12 @@ export const runtime: {
   sidebarRight?: SidebarRightApi
   selection?: SelectionBridge
   /**
-   * Opens a fork-backed side conversation for one latched selection and
-   * question. `model` overrides the child fork's route; `null` follows the
-   * main conversation.
+   * Opens an official side conversation for one latched selection, quoting the
+   * selected text into the child's composer draft and opening the Sidebar tab.
+   * Published only while dsh 0.3's sidechat Remote and conversation service are
+   * mounted.
    */
-  sideTask?: (
-    snapshot: SelectionSnapshot,
-    question: string,
-    model: ModelChoice | null,
-  ) => Promise<void>
+  sideTask?: (snapshot: SelectionSnapshot) => Promise<void>
   /**
    * Stream one translation for a latched selection into `target`.
    *
@@ -109,15 +111,14 @@ export const runtime: {
    *
    * A subagent chat mounts the same composer overlay for its own child session;
    * treating that child as the active session would retarget the root toolbar.
-   * Side forks are ordinary Sessions and are covered by the guard below.
+   * Official side conversations (`origin: 'side'`) are covered by the guard below.
    */
   isSubagentSession?: (sessionId: string) => boolean
   /**
-   * Whether a session is a side-question fork.
+   * Whether a session is an official side conversation (`origin: 'side'`).
    *
-   * Side forks are ordinary Sessions, so they do not carry the subagent origin
-   * that the guard above reads. They still mount in the right sidebar and must
-   * not take over the main annotation binding.
+   * The official sidechat bundle mounts the child conversation in the right
+   * Sidebar; it must not take over the main annotation binding.
    */
   isSidebarForkSession?: (sessionId: string) => boolean
   /**

@@ -20,7 +20,7 @@ export interface HostPillState {
   readonly mergeHostSurface: boolean
   /** Touch keeps the bottom bar; the Host pill is a pointer surface. */
   readonly touch: boolean
-  /** Selection phase; a running comment / translate / side step is ours alone. */
+  /** Selection phase; a running comment / handoff / translate step is ours alone. */
   readonly phase: string
   /** A latched right-click menu keeps its own host alive. */
   readonly menuOpen: boolean

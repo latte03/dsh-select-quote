@@ -11,7 +11,7 @@
  * (it only greps the built bundle for control names).
  */
 
-export type SettingsGroupId = 'entry' | 'buttons' | 'translate' | 'side' | 'shortcut'
+export type SettingsGroupId = 'entry' | 'buttons' | 'translate' | 'shortcut'
 
 export interface SettingsGroup {
   readonly id: SettingsGroupId
@@ -60,11 +60,6 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
       'translateReasoningEffort',
       'translatePrompt',
     ],
-  },
-  {
-    id: 'side',
-    labelKey: 'settings.groupSide',
-    fields: ['sideTaskMode', 'sideForkRetentionDays'],
   },
   { id: 'shortcut', labelKey: 'settings.groupShortcut', fields: ['shortcut'] },
 ]

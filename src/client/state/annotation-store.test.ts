@@ -168,8 +168,7 @@ describe('bindAnnotationSession', () => {
     store.bindAnnotationSession('session-side')
     await flush()
 
-    // A side fork is an ordinary Session, so the origin-based guard does not
-    // catch it; the side-fork guard keeps the root toolbar on the parent.
+    // The official side conversation guard keeps the root toolbar on the parent.
     expect(runtime.sessionId).toBe('session-main')
     expect(store.getAnnotations().map((item) => item.text)).toEqual(['主会话的划词'])
 

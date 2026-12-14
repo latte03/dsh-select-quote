@@ -34,8 +34,6 @@ describe('normalizeConfig', () => {
       showButtonText: true,
       countAnimation: 'subtle',
       annotationStyle: 'card',
-      sideTaskMode: 'separate',
-      sideForkRetentionDays: 30,
       translateTarget: 'auto',
       translateHideSameLanguage: false,
       translateProvider: '',
@@ -55,8 +53,6 @@ describe('normalizeConfig', () => {
       showButtonText: true,
       countAnimation: 'subtle',
       annotationStyle: 'card',
-      sideTaskMode: 'separate',
-      sideForkRetentionDays: 30,
       translateTarget: 'auto',
       translateHideSameLanguage: false,
       translateProvider: '',
@@ -81,31 +77,6 @@ describe('normalizeConfig', () => {
     expect(normalizeConfig({ countAnimation: 'dots' }).countAnimation).toBe('dots')
     expect(normalizeConfig({ countAnimation: 'bounce' }).countAnimation).toBe('subtle')
     expect(normalizeConfig({ countAnimation: null }).countAnimation).toBe('subtle')
-  })
-
-  it('keeps side-fork retention independent from the annotation appearance', () => {
-    expect(normalizeConfig({ annotationStyle: 'quote', sideForkRetentionDays: 0 })).toMatchObject({
-      annotationStyle: 'quote',
-      sideForkRetentionDays: 0,
-    })
-    expect(normalizeConfig({ annotationStyle: 'card', sideForkRetentionDays: 3650 })).toMatchObject({
-      annotationStyle: 'card',
-      sideForkRetentionDays: 3650,
-    })
-  })
-
-  it('clamps the cleanup period to whole days on a fixed range', () => {
-    expect(normalizeConfig({ sideForkRetentionDays: 0 }).sideForkRetentionDays).toBe(0)
-    expect(normalizeConfig({ sideForkRetentionDays: 12.9 }).sideForkRetentionDays).toBe(12)
-    expect(normalizeConfig({ sideForkRetentionDays: -3 }).sideForkRetentionDays).toBe(0)
-    expect(normalizeConfig({ sideForkRetentionDays: 99999 }).sideForkRetentionDays).toBe(3650)
-    expect(normalizeConfig({ sideForkRetentionDays: '7' }).sideForkRetentionDays).toBe(30)
-    expect(normalizeConfig({ sideForkRetentionDays: Number.NaN }).sideForkRetentionDays).toBe(30)
-  })
-
-  it('accepts both side-task modes and rejects unknown ones', () => {
-    expect(normalizeConfig({ sideTaskMode: 'reuse' }).sideTaskMode).toBe('reuse')
-    expect(normalizeConfig({ sideTaskMode: 'shared' }).sideTaskMode).toBe('separate')
   })
 
   it('accepts both toolbar sides and rejects unknown ones', () => {
@@ -305,8 +276,6 @@ describe('publishConfig', () => {
     showButtonText: false,
     countAnimation: 'dots',
     annotationStyle: 'quote',
-    sideTaskMode: 'reuse',
-    sideForkRetentionDays: 7,
     translateTarget: 'ja',
     translateHideSameLanguage: true,
     translateProvider: 'p',

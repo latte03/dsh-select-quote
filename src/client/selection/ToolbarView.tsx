@@ -56,12 +56,6 @@ export interface ToolbarViewProps {
   readonly viewport: VisualViewportMetrics
   readonly actions: readonly SelectionActionEntry[]
   readonly comment: string
-  /** Question typed into the side-task composer. */
-  readonly sideText: string
-  readonly sending: boolean
-  readonly sideRef: MutableRefObject<HTMLTextAreaElement | null>
-  /** Model seat for the side-task child; absent when the shell has no catalog. */
-  readonly sideModelPicker?: ReactNode
   /** The right-click menu owns the surface; only status may remain. */
   readonly menuOpen: boolean
   readonly toolbarStyle: CSSProperties
@@ -73,10 +67,6 @@ export interface ToolbarViewProps {
   readonly onCommentKeyDown: (event: ReactKeyboardEvent<HTMLTextAreaElement>) => void
   readonly onFinishComment: (keepComment: boolean) => void
   readonly onCloseSheet: () => void
-  readonly onSideChange: (value: string) => void
-  readonly onSideKeyDown: (event: ReactKeyboardEvent<HTMLTextAreaElement>) => void
-  readonly onSendSide: () => void
-  readonly onCancelSide: () => void
   /** Icon-only row: the toolbar is wider than the space it floats over. */
   readonly compact?: boolean
   /** Opens the destination picker behind an entry's chevron. */
@@ -434,7 +424,7 @@ function CommentActions({
   )
 }
 
-/** The referenced passage painted as the plugin's own annotation block. */
+/** The referenced passage painted in the touch hand-off sheet. */
 function SideQuote({ text }: { text: string }): ReactNode {
   return (
     <div
@@ -450,66 +440,6 @@ function SideQuote({ text }: { text: string }): ReactNode {
         <div className={styles.sideQuoteText}>{text}</div>
       </div>
     </div>
-  )
-}
-
-function SideComposer({
-  quote,
-  value,
-  sending,
-  touch,
-  sideRef,
-  modelPicker,
-  onChange,
-  onKeyDown,
-  onSend,
-  onCancel,
-}: {
-  quote?: string
-  value: string
-  sending: boolean
-  touch: boolean
-  sideRef: MutableRefObject<HTMLTextAreaElement | null>
-  modelPicker?: ReactNode
-  onChange: (value: string) => void
-  onKeyDown: (event: ReactKeyboardEvent<HTMLTextAreaElement>) => void
-  onSend: () => void
-  onCancel: () => void
-}): ReactNode {
-  return (
-    <>
-      {quote ? <SideQuote text={quote} /> : null}
-      <textarea
-        ref={sideRef}
-        className={cx(A.box, styles.commentInput)}
-        placeholder={t('sideTask.placeholder')}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        onKeyDown={onKeyDown}
-      />
-      <div className={cx(A.row, styles.sideFooter)}>
-        <div className={A.grow}>{modelPicker}</div>
-        <div className={cx(A.row, styles.commentActions)}>
-          <button
-            type="button"
-            className={cx(A.plain, A.inlineRow, styles.button)}
-            onClick={onCancel}
-          >
-            {t('common.cancel')}
-          </button>
-          <button
-            type="button"
-            className={cx(A.plain, A.inlineRow, styles.button, styles.buttonAddComment)}
-            disabled={!value.trim() || sending}
-            aria-keyshortcuts="Enter"
-            onClick={onSend}
-          >
-            {sending ? t('sideTask.sending') : t('sideTask.send')}
-            {touch || sending ? null : <Kbd />}
-          </button>
-        </div>
-      </div>
-    </>
   )
 }
 
@@ -700,10 +630,6 @@ export function ToolbarView({
   viewport,
   actions,
   comment,
-  sideText,
-  sending,
-  sideRef,
-  sideModelPicker,
   menuOpen,
   toolbarStyle,
   toolbarRef,
@@ -714,10 +640,6 @@ export function ToolbarView({
   onCommentKeyDown,
   onFinishComment,
   onCloseSheet,
-  onSideChange,
-  onSideKeyDown,
-  onSendSide,
-  onCancelSide,
   compact,
   onDestinations,
   onSettings,
@@ -775,9 +697,7 @@ export function ToolbarView({
                   ? t('toolbar.commentDialogAria')
                   : phase === 'handoff'
                     ? t('handoff.dialogAria')
-                    : phase === 'translate'
-                      ? t('translate.title')
-                      : t('sideTask.title')
+                    : t('translate.title')
               }
             >
               <div className={cx(A.row, styles.touchSheetHead)}>
@@ -786,9 +706,7 @@ export function ToolbarView({
                     ? t('toolbar.commentHint')
                     : phase === 'handoff'
                       ? t('handoff.commentTitle')
-                      : phase === 'translate'
-                        ? t('translate.title')
-                        : t('sideTask.title')}
+                      : t('translate.title')}
                 </span>
                 <button
                   type="button"
@@ -801,9 +719,9 @@ export function ToolbarView({
               </div>
               {phase === 'comment' ? (
                 <div className={styles.touchQuote}>{active.text}</div>
-              ) : phase === 'translate' ? null : (
+              ) : phase === 'handoff' ? (
                 <SideQuote text={active.text} />
-              )}
+              ) : null}
               {phase === 'comment' ? (
                 <>
                   {commentField}
@@ -828,19 +746,7 @@ export function ToolbarView({
                     </div>
                   }
                 />
-              ) : (
-                <SideComposer
-                  value={sideText}
-                  sending={sending}
-                  touch={touch}
-                  sideRef={sideRef}
-                  modelPicker={sideModelPicker}
-                  onChange={onSideChange}
-                  onKeyDown={onSideKeyDown}
-                  onSend={onSendSide}
-                  onCancel={onCancelSide}
-                />
-              )}
+              ) : null}
             </div>
           </>
         ) : null}
@@ -894,9 +800,7 @@ export function ToolbarView({
                 ? t('toolbar.commentHint')
                 : phase === 'handoff'
                   ? t('handoff.commentTitle')
-                  : phase === 'translate'
-                    ? t('translate.title')
-                    : t('sideTask.title')}
+                  : t('translate.title')}
             </span>
           </div>
         </div>
@@ -907,7 +811,6 @@ export function ToolbarView({
           className={cx(
             A.col,
             styles.commentPop,
-            phase === 'side' && styles.commentPopSide,
             phase === 'translate' && styles.commentPopTranslate,
           )}
           role="dialog"
@@ -916,9 +819,7 @@ export function ToolbarView({
               ? t('toolbar.commentDialogAria')
               : phase === 'handoff'
                 ? t('handoff.dialogAria')
-                : phase === 'translate'
-                  ? t('translate.title')
-                  : t('sideTask.title')
+                : t('translate.title')
           }
           onPointerDown={onToolbarPointerDown}
         >
@@ -941,20 +842,7 @@ export function ToolbarView({
               translate={translate}
               quote={<TranslateQuote text={active.text} />}
             />
-          ) : (
-            <SideComposer
-              quote={active.text}
-              value={sideText}
-              sending={sending}
-              touch={touch}
-              sideRef={sideRef}
-              modelPicker={sideModelPicker}
-              onChange={onSideChange}
-              onKeyDown={onSideKeyDown}
-              onSend={onSendSide}
-              onCancel={onCancelSide}
-            />
-          )}
+          ) : null}
         </div>
       ) : null}
       {status ? (

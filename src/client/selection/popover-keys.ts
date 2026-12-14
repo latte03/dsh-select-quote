@@ -1,6 +1,6 @@
 /**
- * Enter gestures for the plugin's own popovers (comment box, side-task
- * composer). They mirror the visible accent button, which mirrors the host
+ * Enter gestures for the plugin's own popovers (comment box, hand-off and
+ * translate fields). They mirror the visible accent button, which mirrors the host
  * composer: the submit predicate is the host's own `isSubmitKey`, so plain
  * Enter, Ctrl+Enter and Cmd+Enter all commit, and only Shift+Enter inserts a
  * line break. Alt, the two modifiers together, AltGraph and IME composition

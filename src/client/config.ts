@@ -18,9 +18,6 @@ export type TriggerMode = 'auto' | 'contextmenu' | 'both'
 /** Preferred side of the first selected line for the floating toolbar. */
 export type ToolbarPlacement = 'above' | 'below'
 
-/** One side-task child per parent session, or a fresh fork for every question. */
-export type SideTaskMode = 'separate' | 'reuse'
-
 /**
  * How the annotation card's count tile animates.
  *
@@ -44,8 +41,9 @@ export interface SelectQuoteConfig {
   toolbarPlacement: ToolbarPlacement
   /**
    * Put our actions inside the Host's selection surface instead of raising a
-   * second overlay next to it. Our own entry then owns the `quote` cell, so the
-   * Host's quote button is ours to render (see `HostQuoteSurface`).
+   * second overlay next to it. On shadows the Host's `quote` cell and paints the
+   * row ourselves (see `HostQuoteSurface`); off leaves the Host pill and its
+   * child selection actions untouched.
    */
   mergeHostSurface: boolean
   shortcut: boolean
@@ -53,7 +51,7 @@ export interface SelectQuoteConfig {
   showCopy: boolean
   /** Show the Translate entry in the selection toolbar and right-click menu. */
   showTranslate: boolean
-  /** Show the side-task question entry. */
+  /** Show the side-conversation entry. */
   showAskInSide: boolean
   /**
    * Show the annotation entry, chevron and destination rows included. This is
@@ -72,9 +70,6 @@ export interface SelectQuoteConfig {
   /** Count-tile motion on the annotation card; dots is the easter-egg level. */
   countAnimation: CountAnimation
   annotationStyle: AnnotationStyle
-  sideTaskMode: SideTaskMode
-  /** Days before an archived, unkept side fork is deleted; 0 disables cleanup. */
-  sideForkRetentionDays: number
   translateTarget: TranslateTarget
   /** Hide the translate entry when the selection already is the target language. */
   translateHideSameLanguage: boolean
@@ -106,8 +101,6 @@ export const DEFAULT_CONFIG: Readonly<SelectQuoteConfig> = Object.freeze({
   showButtonText: true,
   countAnimation: 'subtle',
   annotationStyle: 'card',
-  sideTaskMode: 'separate',
-  sideForkRetentionDays: 30,
   translateTarget: 'auto',
   translateHideSameLanguage: false,
   translateProvider: '',
@@ -123,8 +116,6 @@ const TRIGGER_MODES: ReadonlySet<string> = new Set<TriggerMode>([
 ])
 
 const TOOLBAR_PLACEMENTS: ReadonlySet<string> = new Set<ToolbarPlacement>(['above', 'below'])
-
-const SIDE_TASK_MODES: ReadonlySet<string> = new Set<SideTaskMode>(['separate', 'reuse'])
 
 const COUNT_ANIMATIONS: ReadonlySet<string> = new Set<CountAnimation>([
   'none',
@@ -170,14 +161,6 @@ function keepOneButton(
   return { ...switches, showAnnotate: true }
 }
 
-/** Bound the cleanup period; 0 disables it, fractions round down. */
-export function normalizeRetentionDays(value: unknown): number {
-  if (typeof value !== 'number' || !Number.isFinite(value)) {
-    return DEFAULT_CONFIG.sideForkRetentionDays
-  }
-  return Math.min(3650, Math.max(0, Math.trunc(value)))
-}
-
 /** Which entry points the current mode turns on. */
 export interface TriggerPlan {
   auto: boolean
@@ -219,10 +202,6 @@ export function normalizeConfig(value: unknown): SelectQuoteConfig {
     annotationStyle: ANNOTATION_STYLES.has(record.annotationStyle as string)
       ? (record.annotationStyle as AnnotationStyle)
       : DEFAULT_CONFIG.annotationStyle,
-    sideTaskMode: SIDE_TASK_MODES.has(record.sideTaskMode as string)
-      ? (record.sideTaskMode as SideTaskMode)
-      : DEFAULT_CONFIG.sideTaskMode,
-    sideForkRetentionDays: normalizeRetentionDays(record.sideForkRetentionDays),
     translateTarget: isTranslateTarget(record.translateTarget)
       ? record.translateTarget
       : DEFAULT_CONFIG.translateTarget,

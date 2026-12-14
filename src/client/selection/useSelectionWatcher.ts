@@ -13,7 +13,7 @@ import { readSelectionSnapshot, type SelectionSnapshot } from '../dom/selection.
 import { selectionSurfaceOf } from '../dom/selection-surface.ts'
 import { isInsideTargetPicker } from './picker-surface.ts'
 
-export type SelectionPhase = 'idle' | 'comment' | 'handoff' | 'side' | 'translate'
+export type SelectionPhase = 'idle' | 'comment' | 'handoff' | 'translate'
 
 /** The menu's own chrome; a press inside it must not dismiss the selection. */
 const MENU_SELECTOR = '[data-dsq-menu]'
@@ -83,12 +83,6 @@ export function useSelectionWatcher({
       // too — only an explicit skip / Escape discards the comment text.
       if (phaseRef.current === 'comment') {
         flushComment()
-        hide()
-        return
-      }
-      // The side composer holds no saved annotation: an outside press is a
-      // plain dismissal of the question that has not been sent yet.
-      if (phaseRef.current === 'side') {
         hide()
         return
       }

@@ -27,7 +27,7 @@ describe('shouldDeferToHostPill', () => {
     expect(shouldDeferToHostPill({ ...merged, touch: true })).toBe(false)
     expect(shouldDeferToHostPill({ ...merged, phase: 'comment' })).toBe(false)
     expect(shouldDeferToHostPill({ ...merged, phase: 'translate' })).toBe(false)
-    expect(shouldDeferToHostPill({ ...merged, phase: 'side' })).toBe(false)
+    expect(shouldDeferToHostPill({ ...merged, phase: 'handoff' })).toBe(false)
     expect(shouldDeferToHostPill({ ...merged, menuOpen: true })).toBe(false)
     expect(shouldDeferToHostPill({ ...merged, pickerOpen: true })).toBe(false)
   })

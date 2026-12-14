@@ -14,16 +14,24 @@ import type {
   WorkspaceListSnapshot,
 } from './selection/session-targets.ts'
 
-/** One side-question Session reference; only the lifetime is needed by the tab. */
+/** Options accepted by `sessions.retain()` for a sidechat child draft hold. */
+export interface SessionRetainOptionsFace {
+  source: string
+  signal?: AbortSignal
+  /** `conversation` gives the held Session its composer and draft runtime. */
+  facets?: { conversation?: boolean }
+  /** `false` skips the event/history connection for a short-lived hold. */
+  connection?: boolean
+}
+
+/** One retained Session reference: binding ready + release lifetime. */
 export interface SessionReferenceFace {
   readonly sessionId: string
   readonly ready: Promise<unknown>
   readonly binding: {
+    /** Session-scope Context, accepted by `conversation.input.for()`. */
+    readonly ctx: unknown
     readonly session: {
-      rename(title: string): Promise<
-        | { ok: true; value: { title: string; seq: number } }
-        | { ok: false; error: { code: string; message: string } }
-      >
       prompt(
         content: readonly { readonly type: 'text'; readonly text: string }[],
         mode: 'queue' | 'steer',
@@ -38,57 +46,10 @@ export interface SessionReferenceFace {
   release(): void
 }
 
-/** One right-sidebar resource provider. */
-export interface ResourceProviderFace {
-  protocol: string
-  open(
-    address: string,
-    context: { signal: AbortSignal },
-  ): AsyncIterable<{ ok: true; value: unknown }>
-}
-
-/** One right-sidebar tab type. */
-export interface SidebarRightTabDefinition {
-  id: string
-  kind: string
-  patterns?: readonly string[]
-  priority?: string
-  keepMounted?: boolean
-  canOpen?: (address: string) => boolean
-  title: (address: string) => string
-}
-
-/** One right-sidebar tab record as captured by the host's tab context menu. */
-export interface SidebarTabMenuTarget {
-  readonly sessionId: string
-  readonly paneId: string
-  readonly tab: {
-    readonly id: string
-    readonly kind: string
-    readonly contentId: string
-    readonly title?: string
-  }
-}
-
-/** One action contributed to the host's shared context menu. */
-export interface ContextMenuActionFace {
-  readonly id: string
-  readonly label: string
-  readonly icon?: { readonly key: string; readonly src?: string }
-  readonly disabled?: boolean
-  readonly separatorBefore?: boolean
-  readonly run?: () => void | Promise<void>
-}
-
-/** A data contribution to the host's tab context menu. */
-export interface ContextMenuTabContributionFace {
-  readonly id: string
-  readonly target: 'tab'
-  readonly order: number
-  resolve(
-    target: SidebarTabMenuTarget,
-    signal: AbortSignal,
-  ): readonly ContextMenuActionFace[] | Promise<readonly ContextMenuActionFace[]>
+/** Per-session composer draft surface (`conversation.input.for(ctx)`). */
+export interface ConversationInputFace {
+  /** Insert one nonblank quote into the Session's composer draft. */
+  insertQuote(text: string): boolean
 }
 
 /** One live slot entry as exposed by the registry inspection surface. */
@@ -114,10 +75,10 @@ export interface SlotRegistration {
   /** Props this entry contributes at render time; the Host merges them in. */
   inject?: () => Record<string, unknown>
   /**
-   * Nested slots this entry owns. The slot core asserts ownership: a
-   * `renderSlot(key)` from inside the entry throws `SlotOwnershipError` unless
-   * `key` appears here, so a wrapper that wins a cell by `priority` must
-   * re-declare whatever the entry it shadows declared.
+   * Nested slots this entry owns. Slot declarations are global and unique: an
+   * entry that shadows another entry cannot re-declare the child slots the
+   * shadowed entry owns, and `renderSlot(key)` throws `SlotOwnershipError`
+   * unless this entry's own `key` appears here.
    */
   children?: Record<string, { kind: 'single' | 'keyed' | 'list' | 'chain'; scope: string }>
   /**
@@ -299,23 +260,31 @@ declare module '@deepseek-ai/cordis' {
     remote: {
       $mount(contribution: unknown): Promise<() => Promise<void>>
     }
-    /** Right-sidebar resource registry. */
-    resources: {
-      register(provider: ResourceProviderFace): () => void
-    }
-    /** Right-sidebar tab types. */
-    sidebarRightTabs: {
-      register(definition: SidebarRightTabDefinition): () => void
+    /**
+     * Conversation runtime (`@deepseek-ai/dsh-client-ui-conversation`).
+     *
+     * The official sidechat action seeds its child draft through
+     * `conversation.input.for(binding.ctx).insertQuote(text)`; the child must
+     * be retained with the `conversation` facet first.
+     */
+    conversation: {
+      readonly input: {
+        for(ctx: unknown): ConversationInputFace
+      }
     }
     /** Right sidebar controller (`@deepseek-ai/dsh-client-ui-sidebar-right`). */
     sidebarRight: {
+      /** Main conversation currently mounted on screen, when the host exposes it. */
+      readonly mounted?: {
+        getSnapshot(): string | undefined
+      }
       openResource(address: string, options?: { kind?: string }): void
-      /** Active tab in the focused pane of the current Session's panel. */
-      active(): { readonly id: string } | undefined
-    }
-    /** Host context menus (`@deepseek-ai/dsh-client-ui-context-menu`). */
-    contextMenus: {
-      register(contribution: ContextMenuTabContributionFace): () => void
+      /** Open in one session's panel (official sidechat tab keeps its own session). */
+      openResourceIn?(
+        sessionId: string,
+        address: string,
+        options?: { kind?: string; replaceTab?: string; paneId?: string },
+      ): void
     }
     /**
      * Host plugin panel navigation (`@deepseek-ai/dsh-client-ui-plugin-manager`).
@@ -342,18 +311,10 @@ declare module '@deepseek-ai/cordis' {
         subscribe?(listener: () => void): () => void
       }
       create(request: { workspaceId?: string; cwd?: string; sessionId?: string }): Promise<string>
-      /** Fork an ordinary Session from the latest completed-turn prefix. */
-      fork(options: {
-        sessionId: string
-        atSeq?: number
-        allowMigration?: boolean
-        increaseTitle?: boolean
-        onCreated?: (sessionId: string) => void
-      }): Promise<string>
       /** Retain one Session binding for the lifetime of the returned reference. */
       retain(
         id: string,
-        options: { source: string; signal?: AbortSignal },
+        options: SessionRetainOptionsFace,
       ): SessionReferenceFace
     }
     /** Workspace catalog (`@deepseek-ai/dsh-client-ui-workspace`). */
@@ -366,8 +327,6 @@ declare module '@deepseek-ai/cordis' {
     /** Main-view navigation (`@deepseek-ai/dsh-client-ui-workspace`). */
     uiWorkspace: {
       openSession(sessionId: string): void
-      archiveSession(sessionId: string, options?: { stopActivity?: boolean }): Promise<void>
-      unarchiveSession(sessionId: string): Promise<void>
     }
     /**
      * Model catalog controller (`@deepseek-ai/dsh-client-ui-model-selection`).

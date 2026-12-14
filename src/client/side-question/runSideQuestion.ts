@@ -1,185 +1,202 @@
 /**
- * Client-side side-question flow.
+ * Client-side side-conversation flow over dsh 0.3's official sidechat plugin.
  *
- * A side question is an ordinary Session fork: it inherits the main transcript,
- * keeps the native sidebar chat and composer, and is hidden from the catalog
- * only through the fork-state marker. The fork is retained for the first prompt
- * and promoted to a listed Session only when the user keeps it.
+ * Mirrors the official selection action: fork a child through `remote.sidechat`,
+ * wait until the Client lists it, retain the child just long enough to insert
+ * the selected text into its composer draft as an atomic quote, and open the
+ * official right-Sidebar tab. The user then types and sends in that draft.
  */
 
-import type { ModelChoice } from '../model/types.ts'
-import type { SessionListSnapshot, WorkspaceListSnapshot } from '../selection/session-targets.ts'
-import {
-  forgetHiddenSideFork,
-  forgetSideFork,
-  isKeptSideFork,
-  rememberArchivedSideFork,
-  rememberSideFork,
-} from './fork-state.ts'
-import { SIDE_FORK_KIND, sideForkAddress } from './protocol.ts'
-import {
-  forgetReusableFork,
-  rememberReusableFork,
-  reusableForkFor,
-} from './reuse-state.ts'
+import type { SessionListSnapshot } from '../selection/session-targets.ts'
+import { SIDECHAT_KIND, sidechatAddress } from './official-sidechat.ts'
 
 const RETAIN_SOURCE = 'selectQuoteSideQuestion'
 
+/** A failure with the host or local error code that the toast layer maps. */
+export class SideQuestionError extends Error {
+  readonly code: string
+
+  constructor(code: string, message: string) {
+    super(message)
+    this.name = 'SideQuestionError'
+    this.code = code
+  }
+}
+
+/** Locale key for the reason a side conversation could not be started. */
+export function sideTaskFailureKey(
+  error: unknown,
+): 'toolbar.sideTaskFailed' | 'toolbar.sideTaskNoTurn' | 'toolbar.sideTaskUnsupported' {
+  const code = typeof error === 'object' && error !== null && 'code' in error
+    ? (error as { readonly code?: unknown }).code
+    : undefined
+  if (code === 'session/fork-unavailable') return 'toolbar.sideTaskNoTurn'
+  if (code === 'gateway/bad-request') return 'toolbar.sideTaskUnsupported'
+  return 'toolbar.sideTaskFailed'
+}
+
 export interface SideQuestionSessionReference {
-  readonly ready: Promise<unknown>
   readonly binding: {
-    readonly session: {
-      rename(title: string): Promise<
-        | { ok: true; value: { title: string; seq: number } }
-        | { ok: false; error: { code: string; message: string } }
-      >
-      prompt(
-        content: readonly { readonly type: 'text'; readonly text: string }[],
-        mode: 'queue' | 'steer',
-        signal?: AbortSignal,
-        requestId?: string,
-      ): Promise<
-        | { ok: true; value: unknown }
-        | { ok: false; error: { code: string; message: string } }
-      >
-    }
+    readonly ctx: unknown
   }
   release(): void
 }
 
+export interface SidechatRemoteError {
+  readonly code: string
+  readonly message: string
+  readonly details?: { readonly sessionId?: string }
+}
+
+export type SidechatForkResult =
+  | { readonly ok: true; readonly value: { readonly sessionId: string } }
+  | { readonly ok: false; readonly error: SidechatRemoteError }
+
+export type SidechatArchiveUnusedResult =
+  | { readonly ok: true; readonly value: { readonly archived?: boolean } }
+  | { readonly ok: false; readonly error: SidechatRemoteError }
+
+/** The official plugin's Host Remote namespace, mounted as `remote.sidechat`. */
+export interface SidechatRemoteApi {
+  fork(request: { sessionId: string; titlePrefix?: string }): Promise<SidechatForkResult>
+  archiveUnused?(
+    request: { sessionId: string },
+  ): Promise<SidechatArchiveUnusedResult>
+}
+
 export interface SideQuestionSessions {
-  readonly list: { getSnapshot(): SessionListSnapshot }
-  fork(options: {
-    sessionId: string
-    atSeq?: number
-    allowMigration?: boolean
-    increaseTitle?: boolean
-    onCreated?: (sessionId: string) => void
-  }): Promise<string>
+  readonly list: {
+    getSnapshot(): SessionListSnapshot
+    subscribe(listener: () => void): () => void
+  }
   retain(
     id: string,
-    options: { source: string; signal?: AbortSignal },
+    options: {
+      source: string
+      signal?: AbortSignal
+      facets?: { conversation?: boolean }
+      connection?: boolean
+    },
   ): SideQuestionSessionReference
 }
 
+export interface SideQuestionConversation {
+  readonly input: {
+    for(context: unknown): { insertQuote(text: string): boolean }
+  }
+}
+
 export interface SideQuestionHost {
+  readonly sidechat: SidechatRemoteApi
   readonly sessions: SideQuestionSessions
-  readonly workspaces: { readonly list: { getSnapshot(): WorkspaceListSnapshot } }
-  readonly workspace: {
-    unarchiveSession(sessionId: string): Promise<void>
-    archiveSession(sessionId: string, options?: { stopActivity?: boolean }): Promise<void>
-  }
-  readonly modelDirectories?: {
-    directoryFor(sessionId: string): {
-      select(selection: ModelChoice): Promise<
-        | { ok: true; value: unknown }
-        | { ok: false; error: { code: string; message: string } }
-      >
-    }
-  }
+  readonly conversation: SideQuestionConversation
   readonly sidebar: {
-    openResource(address: string, options?: { kind?: string }): void
+    openResourceIn?(
+      sessionId: string,
+      address: string,
+      options?: { kind?: string },
+    ): void
+    openResource?(address: string, options?: { kind?: string }): void
   }
 }
 
 export interface SideQuestionRequest {
   readonly parentSessionId: string
-  readonly prompt: string
-  /** Durable title of a newly created fork; reuse keeps its original title. */
+  readonly quote: string
   readonly label: string
-  readonly model: ModelChoice | null
-  readonly reuse: boolean
+}
+
+/** Wait until the Client lists the child; the tab's resource retention needs it. */
+function waitForListed(
+  list: SideQuestionSessions['list'],
+  sessionId: string,
+): Promise<void> {
+  if (list.getSnapshot().byId[sessionId] !== undefined) return Promise.resolve()
+  return new Promise((resolve) => {
+    const unlock = (): void => {
+      unsubscribe()
+      resolve()
+    }
+    const unsubscribe = list.subscribe(() => {
+      if (list.getSnapshot().byId[sessionId] !== undefined) unlock()
+    })
+  })
+}
+
+async function forkSideConversation(
+  host: SideQuestionHost,
+  request: SideQuestionRequest,
+): Promise<string> {
+  const result = await host.sidechat.fork({
+    sessionId: request.parentSessionId,
+    titlePrefix: request.label,
+  })
+  if (result.ok) return result.value.sessionId
+  const { error } = result
+  // The Host publishes the child even when attaching its Workspace fails.
+  const attached = error.details?.sessionId
+  if (
+    error.code === 'session/workspace-attach-failed'
+    && typeof attached === 'string'
+    && attached !== ''
+  ) return attached
+  throw new SideQuestionError(error.code, `side conversation fork failed: ${error.code}: ${error.message}`)
+}
+
+async function archiveUnused(host: SideQuestionHost, childId: string): Promise<void> {
+  if (typeof host.sidechat.archiveUnused !== 'function') return
+  try {
+    await host.sidechat.archiveUnused({ sessionId: childId })
+  } catch {
+    // Best-effort cleanup of a failed creation; the original error matters more.
+  }
 }
 
 /**
- * Fork, seed, and reveal one side conversation.
- *
- * Separation mode always creates a new fork. Reuse mode recalls the parent's
- * fork and replaces it only when that Session no longer exists. The initial
- * prompt is queued through the retained Session's own prompt face, so the child
- * is driven by ordinary Session routing rather than a subagent continuation.
+ * Create an official side conversation, seed its composer draft with the
+ * selected text as an atomic quote, and open its official Sidebar tab.
  */
 export async function runSideQuestion(
   host: SideQuestionHost,
   request: SideQuestionRequest,
 ): Promise<void> {
   if (request.parentSessionId === '') throw new Error('no active session')
-
-  let childId = request.reuse ? reusableForkFor(request.parentSessionId) : undefined
-  if (childId !== undefined && host.sessions.list.getSnapshot().byId[childId] === undefined) {
-    forgetSideFork(childId)
-    forgetReusableFork(request.parentSessionId)
-    childId = undefined
+  const source = host.sessions.list.getSnapshot().byId[request.parentSessionId]
+  if (source?.origin === 'subagent' || source?.origin === 'side') {
+    throw new SideQuestionError(
+      'gateway/bad-request',
+      `a ${source.origin} session cannot be the source of a side conversation`,
+    )
   }
 
-  let created = false
-  if (childId === undefined) {
-    childId = await host.sessions.fork({
-      sessionId: request.parentSessionId,
-      onCreated: (id) => { rememberSideFork(id) },
-    })
-    created = true
-    if (request.reuse) rememberReusableFork(request.parentSessionId, childId)
-  } else if (!isKeptSideFork(childId)) {
-    // A reused side fork returns to the hidden catalog until explicitly kept.
-    rememberSideFork(childId)
-  }
-
+  let childId: string | undefined
+  let opened = false
   try {
-    if ((host.workspaces.list.getSnapshot().archivedSessionIds ?? []).includes(childId)) {
-      await host.workspace.unarchiveSession(childId)
-    }
-    const reference = host.sessions.retain(childId, { source: RETAIN_SOURCE })
+    childId = await forkSideConversation(host, request)
+    await waitForListed(host.sessions.list, childId)
+
+    // Same retain shape as the official SidechatControl: the conversation facet
+    // gives the child a composer draft, and no event connection is needed for
+    // this short-lived reference.
+    const reference = host.sessions.retain(childId, {
+      source: RETAIN_SOURCE,
+      facets: { conversation: true },
+      connection: false,
+    })
     try {
-      await reference.ready
-      if (created) {
-        const renamed = await reference.binding.session.rename(request.label)
-        if (!renamed.ok) {
-          console.warn('dsh-select-quote: side fork rename failed', renamed.error)
-        }
+      host.conversation.input.for(reference.binding.ctx).insertQuote(request.quote)
+      const address = sidechatAddress(childId)
+      if (typeof host.sidebar.openResourceIn === 'function') {
+        host.sidebar.openResourceIn(request.parentSessionId, address, { kind: SIDECHAT_KIND })
+      } else {
+        host.sidebar.openResource?.(address, { kind: SIDECHAT_KIND })
       }
-      if (created && request.model !== null) {
-        const directories = host.modelDirectories
-        if (directories === undefined) {
-          throw new Error('side fork model selection is unavailable')
-        }
-        const selected = await directories.directoryFor(childId).select(request.model)
-        if (!selected.ok) {
-          throw new Error(
-            `side fork model selection failed: ${selected.error.code}: ${selected.error.message}`,
-          )
-        }
-      }
-      // The native composer queues through this same Session face; the scoped
-      // conversation service is unreachable from a retained scope (Cordis
-      // inject guard), and the Session needs no extra wiring.
-      const prompted = await reference.binding.session.prompt(
-        [{ type: 'text', text: request.prompt }],
-        'queue',
-      )
-      if (!prompted.ok) {
-        throw new Error(
-          `side fork prompt failed: ${prompted.error.code}: ${prompted.error.message}`,
-        )
-      }
-      host.sidebar.openResource(sideForkAddress(childId), { kind: SIDE_FORK_KIND })
+      opened = true
     } finally {
       reference.release()
     }
   } catch (error) {
-    if (created) {
-      try {
-        await host.workspace.archiveSession(childId, { stopActivity: true })
-        forgetHiddenSideFork(childId)
-        rememberArchivedSideFork(childId)
-      } catch {
-        // A running turn can refuse the archive. Keep the id hidden while the
-        // Session exists; reopening the tab retries the restore.
-        if (host.sessions.list.getSnapshot().byId[childId] === undefined) {
-          forgetHiddenSideFork(childId)
-        }
-      }
-    }
+    if (childId !== undefined && !opened) await archiveUnused(host, childId)
     throw error
   }
 }

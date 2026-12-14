@@ -17,7 +17,6 @@ import {
   type SelectionSnapshot,
 } from '../dom/selection.ts'
 import { activeLocale } from '../i18n.ts'
-import { ModelSelect } from '../model/ModelSelect.tsx'
 import { isAlreadyTargetLanguage } from '../translate.ts'
 import {
   destinationRows,
@@ -59,7 +58,7 @@ const COMMENT_MAX_HEIGHT = 220
 /**
  * Selection coordinator: owns the latched selection, the phase machine and the
  * dismissal order. Each action's own state and lifecycle lives in a flow hook
- * next to this file (menu, annotation, side question, handoff, translate,
+ * next to this file (menu, annotation, side conversation, handoff, translate,
  * system hand-offs); this component only wires them to the shared surfaces.
  */
 export function SelectionToolbar({ sessionId }: SelectionToolbarProps): ReactNode {
@@ -67,7 +66,6 @@ export function SelectionToolbar({ sessionId }: SelectionToolbarProps): ReactNod
   const toolbarRef = useRef<HTMLDivElement | null>(null)
   const commentWrapRef = useRef<HTMLDivElement | null>(null)
   const commentRef = useRef<HTMLTextAreaElement | null>(null)
-  const sideRef = useRef<HTMLTextAreaElement | null>(null)
   const [active, setActive] = useState<SelectionSnapshot | null>(null)
   const naturalWidthRef = useRef(0)
   /** Icon-only row: a narrow column cannot hold every label. */
@@ -145,13 +143,8 @@ export function SelectionToolbar({ sessionId }: SelectionToolbarProps): ReactNod
     setPhase,
   })
   const side = useSideQuestion({
-    phase,
-    activeRef,
     hide: hideCurrent,
     setStatus,
-    setActive,
-    dismissMenu,
-    setPhase,
   })
   const system = useSystemActions({ hide: hideCurrent, setStatus })
 
@@ -160,12 +153,11 @@ export function SelectionToolbar({ sessionId }: SelectionToolbarProps): ReactNod
     translate.reset()
     handoff.reset()
     annotation.reset()
-    side.reset()
     setActive(null)
     setPhase('idle')
     setComment('')
     setStatus(null)
-  }, [annotation.reset, dismissMenu, handoff.reset, side.reset, translate.reset])
+  }, [annotation.reset, dismissMenu, handoff.reset, translate.reset])
   hideRef.current = hide
 
   /** Latch the selection and anchor; the menu outlives later refresh passes. */
@@ -353,7 +345,7 @@ export function SelectionToolbar({ sessionId }: SelectionToolbarProps): ReactNod
   useLayoutEffect(() => {
     if (!layer || touch) return
     layer.setAboveComposer(
-      phase === 'comment' || phase === 'handoff' || phase === 'side' || phase === 'translate',
+      phase === 'comment' || phase === 'handoff' || phase === 'translate',
     )
     return () => layer.setAboveComposer(false)
   }, [layer, phase, touch])
@@ -365,7 +357,6 @@ export function SelectionToolbar({ sessionId }: SelectionToolbarProps): ReactNod
   useEffect(() => {
     if (touch) return
     if (phase === 'comment' || phase === 'handoff') commentRef.current?.focus()
-    else if (phase === 'side') sideRef.current?.focus()
   }, [phase, touch])
 
   // Grow the comment box with its content (up to a cap) instead of letting it
@@ -373,14 +364,13 @@ export function SelectionToolbar({ sessionId }: SelectionToolbarProps): ReactNod
   // lines, which reads as a character limit. Re-place the popover afterwards so
   // a taller box still flips and clamps correctly.
   useLayoutEffect(() => {
-    if (phase === 'idle') return
-    const area =
-      phase === 'comment' || phase === 'handoff' ? commentRef.current : sideRef.current
+    if (phase !== 'comment' && phase !== 'handoff') return
+    const area = commentRef.current
     if (!area) return
     area.style.height = 'auto'
     area.style.height = `${Math.min(area.scrollHeight, COMMENT_MAX_HEIGHT)}px`
     if (!touch) placeCommentPop()
-  }, [phase, comment, side.sideText, placeCommentPop, touch])
+  }, [phase, comment, placeCommentPop, touch])
 
   const handleToolbarPointerDown = useCallback(guardSurfacePress, [])
 
@@ -555,8 +545,8 @@ export function SelectionToolbar({ sessionId }: SelectionToolbarProps): ReactNod
         hide()
         return
       }
-      // Same gestures as the button and the side composer: the host's submit
-      // predicate (Enter, Cmd/Ctrl+Enter) commits; an empty box commits
+      // Same gestures as the button: the host's submit predicate
+      // (Enter, Cmd/Ctrl+Enter) commits; an empty box commits
       // nothing, matching the button's disabled state. Shift+Enter keeps its
       // native line break.
       const gesture = popoverEnter(event.nativeEvent)
@@ -680,18 +670,6 @@ export function SelectionToolbar({ sessionId }: SelectionToolbarProps): ReactNod
         actions={actions}
         compact={compact}
         comment={comment}
-        sideText={side.sideText}
-        sending={side.sending}
-        sideRef={sideRef}
-        sideModelPicker={
-          side.sideDirectory ? (
-            <ModelSelect
-              directory={side.sideDirectory}
-              value={side.sideModel}
-              onChange={side.setSideModel}
-            />
-          ) : undefined
-        }
         toolbarStyle={toolbarStyle}
         toolbarRef={toolbarRef}
         commentWrapRef={commentWrapRef}
@@ -702,10 +680,6 @@ export function SelectionToolbar({ sessionId }: SelectionToolbarProps): ReactNod
         onCommentKeyDown={handleCommentKeyDown}
         onFinishComment={annotation.finish}
         onCloseSheet={annotation.closeSheet}
-        onSideChange={side.setSideText}
-        onSideKeyDown={side.onKeyDown}
-        onSendSide={side.send}
-        onCancelSide={hide}
         onDestinations={(action, at) => openDestinations(active, action, at)}
         onSettings={() => {
           hide()
