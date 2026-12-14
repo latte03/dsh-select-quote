@@ -15,5 +15,8 @@
 # `dev.patch.yml` (copied from `dev.patch.example.yml`, absolute path) with
 # `dsh web --patch` instead.
 - insert:
+    - id: select-quote-sidechat
+      name: '@deepseek-ai/dsh-client-ui-sidechat'
+      disabled: !!js ctx.get('profileContext')?.startedBundles?.includes('@deepseek-ai/dsh-client-ui-sidechat') === true
     - id: select-quote
       name: 'dsh-select-quote'
