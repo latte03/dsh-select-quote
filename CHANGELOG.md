@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.4.18](https://github.com/latte03/dsh-select-quote/compare/v0.4.17...v0.4.18) (2026-12-17)
+
+### Bug Fixes
+
+* **release:** 支持仅凭发布说明生成 Release 正文 ([52da192](https://github.com/latte03/dsh-select-quote/commit/52da192993608508f87e726bbaef3c07bb951113))
+* 适配 dsh 0.3.0-rc.3 内置 sidechat 版本 ([6dcbebc](https://github.com/latte03/dsh-select-quote/commit/6dcbebcc3848e3e59033c4d7e4265b70c430bbdd))
+
 ## [0.4.17](https://github.com/latte03/dsh-select-quote/compare/v0.4.16...v0.4.17) (2026-12-14)
 
 ## [0.4.16](https://github.com/latte03/dsh-select-quote/compare/v0.4.15...v0.4.16) (2026-12-14)
