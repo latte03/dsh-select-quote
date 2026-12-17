@@ -5,7 +5,7 @@
 [![开放插件市场](https://img.shields.io/endpoint?url=https%3A%2F%2Fdshopen.org%2Fbadge%2Fdsh-select-quote.json)](https://dshopen.org/zh/plugins/dsh-select-quote/)
 [![awesome-dsh-plugin](https://awesome-dsh-plugin.com/badge.svg)](https://awesome-dsh-plugin.com/)
 [![npm monthly downloads](https://img.shields.io/npm/dm/dsh-select-quote)](https://www.npmjs.com/package/dsh-select-quote)
-[![DSH](https://img.shields.io/badge/DSH-%3E%3D0.3.0--rc.2-blue)](package.json)
+[![DSH](https://img.shields.io/badge/DSH-%3E%3D0.3.0--rc.3-blue)](package.json)
 
 ![dsh-select-quote](https://raw.githubusercontent.com/latte03/dsh-select-quote/main/assets/hero.png)
 
@@ -17,7 +17,7 @@
 - **批注与放入**：「批注 当前会话」是主键，右侧下拉送其他会话；源留箭头角标，目标显示「来自：<会话>」。目标可跳回源原文，源角标可打开目标会话
 - **标记与摘要**：正文留底色与角标，输入框上方的批注卡可编辑、删除、跳回，发送后清除；只有一条批注时卡上直接显示引文与评论，两条起才数「N 条批注」；设置里可切换为 dsh 原生引文外观，每条批注作为独立引文落入输入框正文，悬停或聚焦仍可查看、编辑和删除
 - **只发批注**：有批注时输入框空着也能直接发，消息不带额外输入的文字
-- **侧边提问**：就某段原文一键打开官方侧边对话——点击「在侧边提问」即创建官方 sidechat 子会话，把选中原文作为引文放进子会话草稿并打开右侧栏标签，接着在草稿里输入、选模型和发送，不打断主会话；选区入口由本插件绘制，行为与官方划词次级按钮一致，fork、草稿引文、标签、标题、来源会话面板与未使用清理由随插件内置的 dsh 官方实验性侧边对话插件（`@deepseek-ai/dsh-client-ui-sidechat` 0.3.0-rc.2）和公开 composer 草稿 API 负责，安装本插件即自动挂载；若 profile 已单独启用官方 sidechat bundle 则跳过内置行，不会重复挂载
+- **侧边提问**：就某段原文一键打开官方侧边对话——点击「在侧边提问」即创建官方 sidechat 子会话，把选中原文作为引文放进子会话草稿并打开右侧栏标签，接着在草稿里输入、选模型和发送，不打断主会话；选区入口由本插件绘制，行为与官方划词次级按钮一致，fork、草稿引文、标签、标题、来源会话面板与未使用清理由随插件内置的 dsh 官方实验性侧边对话插件（`@deepseek-ai/dsh-client-ui-sidechat` 0.3.0-rc.3）和公开 composer 草稿 API 负责，安装本插件即自动挂载；若 profile 已单独启用官方 sidechat bundle 则跳过内置行，不会重复挂载
 - **八种界面语言**：简体中文 / English / 日本語 / Español / Français / Deutsch / Русский / Português
 
 ## 使用
