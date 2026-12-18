@@ -5,7 +5,7 @@ A [DeepSeek Harness](https://deepseek-harness.github.io/deepseek-harness/guide/q
 [![DSH Open Plugins](https://img.shields.io/endpoint?url=https%3A%2F%2Fdshopen.org%2Fbadge%2Fdsh-select-quote.json)](https://dshopen.org/zh/plugins/dsh-select-quote/)
 [![awesome-dsh-plugin](https://awesome-dsh-plugin.com/badge.svg)](https://awesome-dsh-plugin.com/)
 [![npm monthly downloads](https://img.shields.io/npm/dm/dsh-select-quote)](https://www.npmjs.com/package/dsh-select-quote)
-[![DSH](https://img.shields.io/badge/DSH-%3E%3D0.3.0--rc.3-blue)](package.json)
+[![DSH](https://img.shields.io/badge/DSH-%3E%3D0.3.0--rc.4-blue)](package.json)
 
 ![dsh-select-quote](https://raw.githubusercontent.com/latte03/dsh-select-quote/main/assets/hero.png)
 
@@ -17,7 +17,7 @@ A [DeepSeek Harness](https://deepseek-harness.github.io/deepseek-harness/guide/q
 - **Annotate and send**: **Annotate this conversation** is the main button, its chevron sends the passage elsewhere; the source keeps an arrow mark and the target shows "From: <session>". The target can jump back to the source passage, and the source arrow can open the target conversation
 - **Marks and summary**: annotated text keeps a tint and an ordinal mark; the card above the composer edits, deletes, or jumps back, and clears on send. A lone annotation shows its quote and comment on the card itself; two or more are counted as "N annotations". Settings can switch to the host's native quote appearance, which inserts each annotation as a separate quote into the composer body; hover or focus still opens view, edit, and delete controls
 - **Send annotations alone**: with annotations pending you can send on an empty composer, without adding any typed text
-- **Sidebar questions**: open an official side conversation around one passage in a single click — **Ask in sidebar** forks the official sidechat child, quotes the selected text into its composer draft and opens the right-Sidebar tab, so you keep typing, pick a model and send there without interrupting the main conversation; this plugin draws the selection entry with the same flow as the official selection secondary button, while the fork, draft quote, tab, title, source-session panel and unused cleanup go through the official experimental Side conversation plugin bundled with this package (`@deepseek-ai/dsh-client-ui-sidechat` 0.3.0-rc.3) and the public composer draft API; if the profile already enables the official sidechat bundle separately, the bundled row is skipped so it does not mount twice
+- **Sidebar questions**: open an official side conversation around one passage in a single click — **Ask in sidebar** forks the official sidechat child, quotes the selected text into its composer draft and opens the right-Sidebar tab, so you keep typing, pick a model and send there without interrupting the main conversation; this plugin draws the selection entry with the same flow as the official selection secondary button, while the fork, draft quote, tab, title, source-session panel and unused cleanup go through the official experimental Side conversation plugin bundled with this package (`@deepseek-ai/dsh-client-ui-sidechat` 0.3.0-rc.4) and the public composer draft API; if the profile already enables the official sidechat bundle separately, the bundled row is skipped so it does not mount twice
 - **Eight UI languages**: 简体中文 / English / 日本語 / Español / Français / Deutsch / Русский / Português
 
 ## Usage
