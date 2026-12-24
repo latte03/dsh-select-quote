@@ -40,7 +40,7 @@ pnpm run release     # check → 追加 CHANGELOG.md → 提升版本号并打 t
 | `ctx.conversation` | 客户端服务 | 侧边提问用 `conversation.input.for(binding.ctx).insertQuote(text)` 把选中原文写进子会话 composer 草稿（与官方 `SidechatControl` 同一公开入口，见[机制 16](features.md)） |
 | `ctx.modelDirectories` | 客户端服务（可选） | 翻译设置页与模型选择复用宿主目录；侧边子会话模型由官方侧栏 composer 自行选择 |
 | `ctx.sidebarRight` | 客户端服务 | 打开官方 sidechat 标签：`openResourceIn(sourceSessionId, dsh-resource://sidechat/session/<child>, {kind:'sidechat'})`，旧宿主退回 `openResource()`（见[机制 16](features.md)） |
-| `remote.sidechat` | 随包内置的官方实验插件 Remote（0.3.0-rc.4） | `cordis.patch.yml` 的 `select-quote-sidechat` 行自动挂载；profile 已单独启用官方 bundle 时由 `profileContext.startedBundles` 守卫跳过内置行。与 `conversation` 服务同时存在时才发布 `runtime.sideTask`；`fork()` 创建 `origin:'side'` 子会话，`archiveUnused()` 清理未使用的子会话。入口禁用时提示内置官方侧边对话插件未挂载 |
+| `remote.sidechat` | 随包内置的官方实验插件 Remote（0.3.0-rc.5） | `cordis.patch.yml` 的 `select-quote-sidechat` 行自动挂载；profile 已单独启用官方 bundle 时由 `profileContext.startedBundles` 守卫跳过内置行。与 `conversation` 服务同时存在时才发布 `runtime.sideTask`；`fork()` 创建 `origin:'side'` 子会话，`archiveUnused()` 清理未使用的子会话。入口禁用时提示内置官方侧边对话插件未挂载 |
 | `remote.selectQuoteTranslate` | Typert Remote | 客户端 `$mount` 得到翻译流（见[机制 17](features.md)） |
 | `ctx.locale` | 语言服务 | 宿主缺 `ja/es/fr/de/ru/pt` 时先 `addLanguage`，再 `register('select-quote', {zh,en})` + 六种语言包各一次三参 `register` + `bind('select-quote')`，见下面[第 10 节](platform.md) |
 
