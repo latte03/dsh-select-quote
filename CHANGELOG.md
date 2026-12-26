@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.4.21](https://github.com/latte03/dsh-select-quote/compare/v0.4.20...v0.4.21) (2026-12-26)
+
+### Features
+
+* 支持将划词翻译固定为可拖动窗口 ([e370db3](https://github.com/latte03/dsh-select-quote/commit/e370db348b017fe5720621063aac46024e905d89)), references [#17](https://github.com/latte03/dsh-select-quote/issues/17)
+
+### Bug Fixes
+
+* 固定翻译窗无存档时落在当前选区附近 ([a945da5](https://github.com/latte03/dsh-select-quote/commit/a945da5c983a42f41dc6b29e9b18d30bb3912022)), references [#17](https://github.com/latte03/dsh-select-quote/issues/17)
+
 ## [0.4.20](https://github.com/latte03/dsh-select-quote/compare/v0.4.19...v0.4.20) (2026-12-24)
 
 ### Bug Fixes
