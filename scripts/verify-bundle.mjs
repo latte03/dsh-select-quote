@@ -2440,11 +2440,11 @@ function checkBundledSidechat() {
   const manifest = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8'))
   const name = '@deepseek-ai/dsh-client-ui-sidechat'
   const version = manifest.dependencies?.[name]
-  if (version !== '0.3.0-rc.5') {
-    problems.push(`dependency ${name} is ${String(version)}, want 0.3.0-rc.5`)
+  if (version !== '0.4.0-alpha.2') {
+    problems.push(`dependency ${name} is ${String(version)}, want 0.4.0-alpha.2`)
   }
-  if (manifest.engines?.dsh !== '>=0.3.0-rc.5 <0.4.0-0') {
-    problems.push(`engines.dsh is ${JSON.stringify(manifest.engines?.dsh)}, want ">=0.3.0-rc.5 <0.4.0-0"`)
+  if (manifest.engines?.dsh !== '>=0.4.0-alpha.2 <0.5.0-0') {
+    problems.push(`engines.dsh is ${JSON.stringify(manifest.engines?.dsh)}, want ">=0.4.0-alpha.2 <0.5.0-0"`)
   }
   const patch = readFileSync(resolve(root, 'cordis.patch.yml'), 'utf8')
   if (!/^\s*-\s*id:\s*select-quote-sidechat\s*$/m.test(patch)) {

@@ -40,7 +40,7 @@ pnpm run release     # check → 追加 CHANGELOG.md → 提升版本号并打 t
 | `ctx.conversation` | 客户端服务 | 侧边提问用 `conversation.input.for(binding.ctx).insertQuote(text)` 把选中原文写进子会话 composer 草稿（与官方 `SidechatControl` 同一公开入口，见[机制 16](features.md)） |
 | `ctx.modelDirectories` | 客户端服务（可选） | 翻译设置页与模型选择复用宿主目录；侧边子会话模型由官方侧栏 composer 自行选择 |
 | `ctx.sidebarRight` | 客户端服务 | 打开官方 sidechat 标签：`openResourceIn(sourceSessionId, dsh-resource://sidechat/session/<child>, {kind:'sidechat'})`，旧宿主退回 `openResource()`（见[机制 16](features.md)） |
-| `remote.sidechat` | 随包内置的官方实验插件 Remote（0.3.0-rc.5） | `cordis.patch.yml` 的 `select-quote-sidechat` 行自动挂载；profile 已单独启用官方 bundle 时由 `profileContext.startedBundles` 守卫跳过内置行。与 `conversation` 服务同时存在时才发布 `runtime.sideTask`；`fork()` 创建 `origin:'side'` 子会话，`archiveUnused()` 清理未使用的子会话。入口禁用时提示内置官方侧边对话插件未挂载 |
+| `remote.sidechat` | 随包内置的官方实验插件 Remote（0.4.0-alpha.2） | `cordis.patch.yml` 的 `select-quote-sidechat` 行自动挂载；profile 已单独启用官方 bundle 时由 `profileContext.startedBundles` 守卫跳过内置行。与 `conversation` 服务同时存在时才发布 `runtime.sideTask`；`fork()` 创建 `origin:'side'` 子会话，`archiveUnused()` 清理未使用的子会话。入口禁用时提示内置官方侧边对话插件未挂载 |
 | `remote.selectQuoteTranslate` | Typert Remote | 客户端 `$mount` 得到翻译流（见[机制 17](features.md)） |
 | `ctx.locale` | 语言服务 | 宿主缺 `ja/es/fr/de/ru/pt` 时先 `addLanguage`，再 `register('select-quote', {zh,en})` + 六种语言包各一次三参 `register` + `bind('select-quote')`，见下面[第 10 节](platform.md) |
 
@@ -73,7 +73,7 @@ src/client/selection/useSideQuestion.ts # 侧边提问：点击即打开官方�
 src/client/side-question/runSideQuestion.ts # 官方 sidechat fork → 等列表 → retain → 草稿 insertQuote → 打开官方标签的编排
 src/client/side-question/official-sidechat.ts # 官方 sidechat 的 kind 与资源地址构造
 src/client/selection/useHandoffFlow.ts # 放入流程：目标目录与订阅、目标选择器、写入/跳转、取消时的评论记忆
-src/client/selection/useTranslatePopover.ts # 翻译流程：目标语言解析、流式请求与取消、复制反馈、缓存、浮层重排/Escape/焦点
+src/client/selection/useTranslatePopover.ts # 翻译流程：目标语言解析、流式请求与取消、复制反馈、缓存、浮层重排/Escape/焦点、固定窗提升/复用/持久化
 src/client/selection/useSystemActions.ts # 复制与打开链接：交给系统后收起浮层，失败保留当前表面
 src/client/selection/useSelectionWatcher.ts # 指针/选区/右键/滚动的监听编排（只管何时 refresh）
 src/client/selection/host-surface.ts # 过桥：协调器把动作表发布给宿主浮层里那条接管条目
@@ -82,8 +82,13 @@ src/client/selection/host-surface-fit.ts # 合并态「贴不下就只留图标�
 src/client/selection/pointer-guard.ts # 浮层按压保护（press 会吃掉原生选区；输入框与可选结果区除外）
 src/client/selection/SplitLabel.tsx # 分裂条目/菜单行共用的强调色标签渲染（目标会话名）
 src/client/selection/useCommentPlacement.ts # 评论泡与提示条的测量/落位生命周期（评论 / 放入 / 翻译相位复用）
-src/client/selection/ToolbarView.tsx # 纯视图：桌面工具条/评论泡、触屏底栏/抽屉、状态提示、放入与翻译面板
-src/client/selection/translation-view.ts # 翻译相位交给视图的状态（含流式文字、思考态、错误摘要）与回调类型
+src/client/selection/ToolbarView.tsx # 纯视图：桌面工具条/评论泡、触屏底栏/抽屉、状态提示、放入面板
+src/client/selection/TranslatePanel.tsx # 浮层/触屏/固定窗共用的翻译面板（含顶栏图钉与拖动把手挂点）
+src/client/selection/TranslateWindowView.tsx # body 级固定翻译窗：顶栏拖动、pointer capture、视口钳制、portal
+src/client/selection/translate-window.ts # 固定翻译窗的纯几何钳制（可单测）
+src/client/selection/translation-view.ts # 翻译相位交给视图的状态（含流式文字、思考态、停止/错误摘要）与回调类型
+src/client/state/translate-window-persistence.ts # 固定翻译窗位置与固定态的编解码/存储适配（纯逻辑）
+src/client/state/translate-window-storage.ts # 固定翻译窗的 localStorage 环境探测
 src/client/selection/LanguageMenu.tsx # 翻译语言下拉（浮层与设置页共用；body portal + data-dsq-menu）
 src/client/selection/SelectionMenu.tsx # 右键/快捷键菜单（渲染 actions.ts 的同一份条目；body portal、键盘导航、外部关闭）
 src/client/selection/actions.ts    # 工具条与右键菜单共用的动作清单（顺序、标签、图标、链接判定、分裂条目、destinationRows 展开）
