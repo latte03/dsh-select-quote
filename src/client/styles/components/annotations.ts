@@ -392,6 +392,7 @@ export const ANNOTATIONS_CSS = `
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .dsq_toolbar::before,
   .dsq_commentPop::before,
+  .dsq_translateWindow::before,
   .dsq_summaryHoverInner::before,
   .dsq_touchBar::before,
   .dsq_chipPreview::before,

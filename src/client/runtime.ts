@@ -79,15 +79,17 @@ export const runtime: {
    */
   sideTask?: (snapshot: SelectionSnapshot) => Promise<void>
   /**
-   * Stream one translation for a latched selection into `target`.
+   * Stream one translation of `text` into `target`.
    *
    * Published only once the Remote group and the Host model service are both
    * live; when absent the toolbar offers a clear "unavailable" state instead
    * of a button that never answers. Events carry whole text snapshots, never
-   * deltas, so a late frame can replace the painted result safely.
+   * deltas, so a late frame can replace the painted result safely. Taking plain
+   * text (not a selection snapshot) lets the pinned window retry/switch
+   * language after the original selection is gone.
    */
   translate?: (
-    snapshot: SelectionSnapshot,
+    text: string,
     target: TranslateLanguage,
     signal: AbortSignal,
     onEvent: (event: TranslateStreamEvent) => void,

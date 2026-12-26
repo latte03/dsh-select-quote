@@ -7,8 +7,6 @@
 import {
   Fragment,
   useCallback,
-  useEffect,
-  useRef,
   useState,
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -20,21 +18,15 @@ import { createPortal } from 'react-dom'
 import type { SelectionSnapshot } from '../dom/selection.ts'
 import { t } from '../i18n.ts'
 import { A, cx, styles } from '../styles.ts'
-import { LANGUAGE_LABELS, TRANSLATE_LANGUAGES } from '../translate.ts'
 import { HoverTip, type TipTarget } from '../ui/HoverTip.tsx'
 import { LucideIcon } from '../ui/icons.tsx'
 import { Kbd } from '../ui/Kbd.tsx'
 import type { VisualViewportMetrics } from '../ui/touch.ts'
 import type { SelectionAction, SelectionActionEntry, SelectionLabelPart } from './actions.ts'
-import { LanguageMenu } from './LanguageMenu.tsx'
+import { TranslatePanel, TranslateQuote } from './TranslatePanel.tsx'
 import { SplitLabel } from './SplitLabel.tsx'
 import type { TranslationActions } from './translation-view.ts'
 import type { SelectionPhase } from './useSelectionWatcher.ts'
-
-const LANGUAGE_OPTIONS = TRANSLATE_LANGUAGES.map((code) => ({
-  value: code,
-  label: LANGUAGE_LABELS[code],
-}))
 
 /** Controller state for the cross-session handoff panel (no writes yet). */
 export interface HandoffPanelActions {
@@ -440,185 +432,6 @@ function SideQuote({ text }: { text: string }): ReactNode {
         <div className={styles.sideQuoteText}>{text}</div>
       </div>
     </div>
-  )
-}
-
-/** One-line reminder of what is being translated; the full text stays selected. */
-function TranslateQuote({ text }: { text: string }): ReactNode {
-  return (
-    <div
-      className={styles.translateQuote}
-      title={text}
-      dir="auto"
-      data-dsq-selectable="true"
-    >
-      {text}
-    </div>
-  )
-}
-
-/** Agent-progress cells: a 3×3 grid pulsing in a diagonal sweep. */
-const PROGRESS_DELAYS = [0, 0.14, 0.28, 0.42, 0.56, 0.7, 0.84, 0.98, 1.12]
-
-function ProgressGrid(): ReactNode {
-  return (
-    <span className={styles.progressGrid} aria-hidden="true">
-      {PROGRESS_DELAYS.map((delay, index) => (
-        <span
-          key={index}
-          className={styles.progressCell}
-          style={{ animationDelay: `${delay}s` }}
-        />
-      ))}
-    </span>
-  )
-}
-
-function TranslatePanel({
-  translate,
-  touch = false,
-  quote,
-}: {
-  translate: TranslationActions
-  touch?: boolean
-  /** The referenced passage, painted between the mode row and the result. */
-  quote?: ReactNode
-}): ReactNode {
-  const { state } = translate
-  const bodyRef = useRef<HTMLDivElement | null>(null)
-  const reasoning = state.reasoning?.trim() ?? ''
-  const liveReasoning =
-    state.status === 'pending' && state.text === undefined && reasoning.length > 0
-  // Follow the growing text until it reaches the body's own scroll cap.
-  useEffect(() => {
-    if (state.status !== 'pending') return
-    const body = bodyRef.current
-    if (body !== null) body.scrollTop = body.scrollHeight
-  }, [state.status, state.text, state.reasoning])
-  const message =
-    state.status === 'pending'
-      ? state.thinking
-        ? t('translate.thinking')
-        : t('translate.pending')
-      : state.status === 'tooLong'
-        ? t('translate.tooLong')
-        : state.status === 'unavailable'
-          ? t('translate.unavailable')
-          : state.status === 'error'
-            ? t('translate.failed')
-            : null
-
-  return (
-    <>
-      <div className={cx(A.row, styles.translateHead)}>
-        <span className={styles.translateTargetLabel}>{t('translate.target')}</span>
-        <LanguageMenu
-          value={translate.target}
-          options={LANGUAGE_OPTIONS}
-          ariaLabel={t('translate.target')}
-          onChange={translate.onTarget}
-        />
-        <span className={A.grow} />
-        {touch ? null : (
-          <button
-            type="button"
-            className={cx(A.plain, A.gridMid, styles.translateClose)}
-            aria-label={t('common.close')}
-            onClick={translate.onClose}
-          >
-            <LucideIcon name="x" size={16} />
-          </button>
-        )}
-      </div>
-      {quote}
-      <div
-        ref={bodyRef}
-        className={cx(A.col, styles.translateBody)}
-        data-dsq-selectable="true"
-        aria-live={state.status === 'done' || state.status === 'error' ? 'polite' : 'off'}
-        aria-busy={state.status === 'pending'}
-      >
-        {reasoning.length > 0 && !liveReasoning ? (
-          <details className={styles.translateReasoning}>
-            <summary className={styles.translateReasoningSummary}>
-              <LucideIcon
-                name="chevron-right"
-                size={12}
-                className={styles.translateReasoningChevron}
-              />
-              <span>{t('translate.reasoning')}</span>
-            </summary>
-            <div className={styles.translateReasoningText}>{reasoning}</div>
-          </details>
-        ) : null}
-        {state.text !== undefined ? (
-          <div className={styles.translateText} dir="auto">
-            {state.text}
-            {state.status === 'pending' ? (
-              <span className={styles.translateCaret} aria-hidden="true" />
-            ) : null}
-          </div>
-        ) : null}
-        {state.status === 'pending' && state.text === undefined ? (
-          <div
-            className={cx(A.row, styles.translateHint, styles.translateLoading)}
-            role="status"
-          >
-            <ProgressGrid />
-            <span className={styles.translateShimmer}>{message}</span>
-          </div>
-        ) : state.status === 'tooLong' ||
-          state.status === 'unavailable' ||
-          state.status === 'error' ? (
-          <>
-            <div className={styles.translateHint} role="status">
-              {message}
-            </div>
-            {state.status === 'error' && state.error ? (
-              <div className={styles.translateError} title={state.error}>
-                {state.error}
-              </div>
-            ) : null}
-          </>
-        ) : null}
-        {liveReasoning ? (
-          <div className={cx(styles.translateReasoningText, styles.translateReasoningLive)}>
-            {reasoning}
-            <span className={styles.translateCaret} aria-hidden="true" />
-          </div>
-        ) : null}
-      </div>
-      <div className={cx(A.row, styles.translateActions)}>
-        {state.status === 'done' ? (
-          <button
-            type="button"
-            className={cx(A.plain, A.gridMid, styles.translateCopy)}
-            aria-label={translate.copied ? t('translate.copied') : t('translate.copy')}
-            title={translate.copied ? t('translate.copied') : t('translate.copy')}
-            data-copied={translate.copied ? 'true' : undefined}
-            onClick={translate.onCopy}
-          >
-            <LucideIcon name={translate.copied ? 'check' : 'copy'} size={16} />
-          </button>
-        ) : state.status === 'pending' ? (
-          <button
-            type="button"
-            className={cx(A.plain, A.inlineRow, styles.button)}
-            onClick={translate.onStop}
-          >
-            {t('translate.stop')}
-          </button>
-        ) : state.status === 'error' ? (
-          <button
-            type="button"
-            className={cx(A.plain, A.inlineRow, styles.button, styles.buttonAddComment)}
-            onClick={translate.onRetry}
-          >
-            {t('translate.retry')}
-          </button>
-        ) : null}
-      </div>
-    </>
   )
 }
 

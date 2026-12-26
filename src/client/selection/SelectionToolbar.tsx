@@ -33,6 +33,7 @@ import { dismissHostPill, publishHostSurface } from './host-surface.ts'
 import { shouldCompactRow } from './host-surface-fit.ts'
 import { guardSurfacePress } from './pointer-guard.ts'
 import { ToolbarView } from './ToolbarView.tsx'
+import { TranslateWindowView } from './TranslateWindowView.tsx'
 import { useAnnotationFlow } from './useAnnotationFlow.ts'
 import { useCommentPlacement } from './useCommentPlacement.ts'
 import { useHandoffFlow, targetName } from './useHandoffFlow.ts'
@@ -108,7 +109,6 @@ export function SelectionToolbar({ sessionId }: SelectionToolbarProps): ReactNod
 
   const translate = useTranslatePopover({
     ...(sessionId === undefined ? {} : { sessionId }),
-    activeRef,
     phase,
     touch,
     commentWrapRef,
@@ -195,9 +195,11 @@ export function SelectionToolbar({ sessionId }: SelectionToolbarProps): ReactNod
       owns(commentWrapRef.current, anchorNode) ||
       owns(commentWrapRef.current, focusNode) ||
       owns(toolbarRef.current, anchorNode) ||
-      owns(toolbarRef.current, focusNode)
+      owns(toolbarRef.current, focusNode) ||
+      owns(translate.windowRef.current, anchorNode) ||
+      owns(translate.windowRef.current, focusNode)
     )
-  }, [handoff.pickerRef])
+  }, [handoff.pickerRef, translate.windowRef])
 
   const refresh = useCallback(() => {
     if (selectionInOwnSurface()) return
@@ -297,12 +299,14 @@ export function SelectionToolbar({ sessionId }: SelectionToolbarProps): ReactNod
   useSelectionWatcher({
     toolbarRef,
     commentWrapRef,
+    translateWindowRef: translate.windowRef,
     phaseRef,
     touch,
     dismissMenu,
     refresh,
     flushComment: annotation.flush,
     hide,
+    closeUnpinnedWindow: translate.closeUnpinnedWindow,
     openMenu,
   })
 
@@ -622,7 +626,33 @@ export function SelectionToolbar({ sessionId }: SelectionToolbarProps): ReactNod
     return () => observer.disconnect()
   }, [active, phase, touch])
 
-  if (!active) return null
+  const translateWindow = translate.window
+  const translateWindowView =
+    translateWindow === null ? null : (
+      <TranslateWindowView
+        windowRef={translate.windowRef}
+        left={translateWindow.left}
+        top={translateWindow.top}
+        pinned={translateWindow.pinned}
+        quoteText={translate.windowText}
+        translate={{
+          target: translate.target,
+          state: translate.translation ?? { status: 'pending' },
+          copied: translate.copied,
+          pinned: translateWindow.pinned,
+          onTarget: translate.changeTarget,
+          onCopy: translate.copy,
+          onRetry: translate.retry,
+          onStop: translate.stop,
+          onClose: translate.closeWindow,
+          onPin: translate.togglePin,
+        }}
+        onPointerDown={handleToolbarPointerDown}
+        onMove={translate.moveWindow}
+      />
+    )
+
+  if (!active) return translateWindowView
 
   const toolbarStyle: CSSProperties = { left: active.left, top: active.top }
   // The Remote mount publishes these bridges after activation, so re-read them
@@ -710,6 +740,7 @@ export function SelectionToolbar({ sessionId }: SelectionToolbarProps): ReactNod
                 onRetry: translate.retry,
                 onStop: hide,
                 onClose: translate.close,
+                onPin: translate.pin,
               }
             : null
         }
@@ -745,6 +776,7 @@ export function SelectionToolbar({ sessionId }: SelectionToolbarProps): ReactNod
           onClose={closeMenu}
         />
       ) : null}
+      {translateWindowView}
     </>
   )
 }

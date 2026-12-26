@@ -140,6 +140,7 @@ export const SELECTION_CSS = `
    菜单用；这里按需求用 surface-fill，所以我们的浮层会比宿主自己的菜单更透。 */
 .dsq_toolbar::before,
 .dsq_commentPop::before,
+.dsq_translateWindow::before,
 .dsq_summaryHoverInner::before,
 .dsq_touchBar::before,
 .dsq_chipPreview::before,
@@ -169,6 +170,7 @@ export const SELECTION_CSS = `
    整条链才在浮层元素上取值。 */
 .dsq_toolbar,
 .dsq_commentPop,
+.dsq_translateWindow,
 .dsq_summaryHoverInner,
 .dsq_touchBar,
 .dsq_touchSheet,

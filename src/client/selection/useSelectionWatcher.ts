@@ -21,12 +21,15 @@ const MENU_SELECTOR = '[data-dsq-menu]'
 export interface SelectionWatcherOptions {
   readonly toolbarRef: MutableRefObject<HTMLElement | null>
   readonly commentWrapRef: MutableRefObject<HTMLElement | null>
+  readonly translateWindowRef: MutableRefObject<HTMLElement | null>
   readonly phaseRef: MutableRefObject<SelectionPhase>
   readonly touch: boolean
   readonly dismissMenu: () => boolean
   readonly refresh: () => void
   readonly flushComment: () => void
   readonly hide: () => void
+  /** Closes a pinned window that is currently unpinned on an outside press. */
+  readonly closeUnpinnedWindow: () => void
   readonly openMenu: (
     snapshot: SelectionSnapshot,
     x: number,
@@ -38,12 +41,14 @@ export interface SelectionWatcherOptions {
 export function useSelectionWatcher({
   toolbarRef,
   commentWrapRef,
+  translateWindowRef,
   phaseRef,
   touch,
   dismissMenu,
   refresh,
   flushComment,
   hide,
+  closeUnpinnedWindow,
   openMenu,
 }: SelectionWatcherOptions): void {
   useEffect(() => {
@@ -68,9 +73,13 @@ export function useSelectionWatcher({
       if (!(target instanceof Node)) return
       const inToolbar = toolbarRef.current?.contains(target) === true
       const inComment = commentWrapRef.current?.contains(target) === true
+      const inTranslateWindow = translateWindowRef.current?.contains(target) === true
       const inMenu =
         target instanceof Element && target.closest(MENU_SELECTOR) !== null
-      if (inToolbar || inComment || inMenu) return
+      if (inToolbar || inComment || inTranslateWindow || inMenu) return
+      // A floating (unpinned) translation window dismisses on any outside press;
+      // the pinned one stays until its close button or Escape.
+      closeUnpinnedWindow()
       // Any outside press may start a new selection drag.
       dragging = true
 
@@ -124,6 +133,7 @@ export function useSelectionWatcher({
       const target = event.target
       if (!(target instanceof Node)) return
       if (toolbarRef.current?.contains(target)) return
+      if (translateWindowRef.current?.contains(target)) return
       if (target instanceof Element && target.closest(MENU_SELECTOR)) return
       // Touch has no right-click; an open comment step owns its own gestures.
       if (touch || phaseRef.current !== 'idle') return
@@ -174,6 +184,7 @@ export function useSelectionWatcher({
         target instanceof Node &&
         (toolbarRef.current?.contains(target) === true ||
           commentWrapRef.current?.contains(target) === true ||
+          translateWindowRef.current?.contains(target) === true ||
           // The target picker is a sibling portal; scrolling its list is not a
           // page scroll and must not re-run selection refresh under the user.
           isInsideTargetPicker(target))
@@ -204,6 +215,7 @@ export function useSelectionWatcher({
       document.removeEventListener('scroll', onScroll, true)
     }
   }, [
+    closeUnpinnedWindow,
     commentWrapRef,
     dismissMenu,
     flushComment,
@@ -213,5 +225,6 @@ export function useSelectionWatcher({
     refresh,
     toolbarRef,
     touch,
+    translateWindowRef,
   ])
 }

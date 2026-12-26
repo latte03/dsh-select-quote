@@ -485,7 +485,7 @@ function applyBody(ctx: Context): void {
       let stopped = false
       let publishedTranslate:
         | ((
-            snapshot: SelectionSnapshot,
+            text: string,
             target: TranslateLanguage,
             signal: AbortSignal,
             onEvent: (event: TranslateStreamEvent) => void,
@@ -498,14 +498,14 @@ function applyBody(ctx: Context): void {
           | undefined
         if (translateApi !== undefined) {
           const translate = async (
-            snapshot: SelectionSnapshot,
+            text: string,
             target: TranslateLanguage,
             signal: AbortSignal,
             onEvent: (event: TranslateStreamEvent) => void,
           ): Promise<void> => {
             const sessionId = runtime.sessionId
             if (!sessionId) throw new Error('no active session')
-            if (snapshot.text.length > MAX_TRANSLATE_CHARS) {
+            if (text.length > MAX_TRANSLATE_CHARS) {
               throw new Error(`the selection exceeds ${MAX_TRANSLATE_CHARS} characters`)
             }
             const config = getConfig()
@@ -515,7 +515,7 @@ function applyBody(ctx: Context): void {
             const stream = translateApi.translate(
               sessionId,
               {
-                text: snapshot.text,
+                text,
                 target,
                 prompt: resolveTranslatePrompt(config.translatePrompt, target),
                 ...(provider.length > 0 && model.length > 0

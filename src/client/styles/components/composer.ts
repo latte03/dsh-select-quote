@@ -56,6 +56,43 @@ export const COMPOSER_CSS = `
   width: min(360px, calc(100vw - 24px));
 }
 
+/* Pinned translation window: promoted from the popover to a body-level fixed
+   surface so it can leave the transcript's clipping/scroll layer. Positioned by
+   left/top only (never transform), so dragging and viewport clamping never
+   fight the popover's centering transform. No opacity here: the frosted layer
+   samples its backdrop. */
+.dsq_translateWindow {
+  position: fixed;
+  z-index: 58;
+  box-sizing: border-box;
+  width: min(360px, calc(100vw - 24px));
+  gap: 8px;
+  padding: 8px;
+  border: 0;
+  border-radius: 16px;
+  pointer-events: auto;
+}
+
+/* Shrink the scrolling body instead of the whole window so the header stays
+   fixed and the frosted ::before keeps covering the surface. */
+.dsq_translateWindow .dsq_translateBody {
+  max-height: clamp(48px, calc(100vh - 180px), 220px);
+}
+
+.dsq_translateWindow[data-dragging='true'] {
+  cursor: grabbing;
+}
+
+.dsq_translateWindow .dsq_translateHead[data-dsq-drag-handle='true'] {
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.dsq_translateWindow[data-dragging='true'] .dsq_translateHead[data-dsq-drag-handle='true'] {
+  cursor: grabbing;
+}
+
 .dsq_translateQuote {
   overflow: hidden;
   color: var(--dsq-label-2);
@@ -81,7 +118,8 @@ export const COMPOSER_CSS = `
   white-space: nowrap;
 }
 
-.dsq_translateClose {
+.dsq_translateClose,
+.dsq_translatePin {
   flex: none;
   width: 28px;
   height: 28px;
@@ -89,9 +127,14 @@ export const COMPOSER_CSS = `
   color: var(--dsq-label-3);
 }
 
-.dsq_translateClose:hover {
+.dsq_translateClose:hover,
+.dsq_translatePin:hover {
   background: var(--dsq-fill-hover);
   color: var(--dsq-label);
+}
+
+.dsq_translatePin[aria-pressed='true'] {
+  color: var(--dsq-accent);
 }
 
 .dsq_translateBody {
