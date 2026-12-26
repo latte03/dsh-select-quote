@@ -30,7 +30,15 @@ import {
 } from '../translate.ts'
 import { readTranslation, writeTranslation } from '../translate-cache.ts'
 import { dismissHostPill } from './host-surface.ts'
-import { clampTranslateWindow, type TranslateWindowState } from './translate-window.ts'
+import {
+  clampTranslateWindow,
+  placeTranslateWindowNear,
+  TRANSLATE_WINDOW_MARGIN,
+  type TranslateWindowAnchor,
+  type TranslateWindowPosition,
+  type TranslateWindowSize,
+  type TranslateWindowState,
+} from './translate-window.ts'
 import type { TranslationState } from './translation-view.ts'
 import type { SelectionPhase } from './useSelectionWatcher.ts'
 
@@ -53,6 +61,16 @@ const FALLBACK_WINDOW_SIZE = { width: 360, height: 220 }
 function currentViewport(): { width: number; height: number } {
   if (typeof window === 'undefined') return { width: 1024, height: 768 }
   return { width: window.innerWidth, height: window.innerHeight }
+}
+
+/** Viewport box of the live selection, used to anchor a first-time pin. */
+function currentSelectionAnchor(): TranslateWindowAnchor | null {
+  if (typeof window === 'undefined') return null
+  const selection = window.getSelection()
+  if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return null
+  const rect = selection.getRangeAt(0).getBoundingClientRect()
+  if (rect.width <= 0 && rect.height <= 0) return null
+  return { left: rect.left, top: rect.top, width: rect.width, height: rect.height }
 }
 
 export function useTranslatePopover(input: TranslatePopoverInput) {
@@ -363,8 +381,9 @@ export function useTranslatePopover(input: TranslatePopoverInput) {
 
   /**
    * Promote the transient popover into the fixed window. The stream is left
-   * untouched (not aborted and not restarted); the window opens where the
-   * popover currently is, or at the remembered window position if one exists.
+   * untouched (not aborted and not restarted). A remembered window position
+   * wins; without one the window lands next to the current selection (below it
+   * if there is room, otherwise above), clamped into the viewport.
    */
   const pin = useCallback(() => {
     const text = quoteTextRef.current
@@ -372,38 +391,39 @@ export function useTranslatePopover(input: TranslatePopoverInput) {
     const viewport = currentViewport()
     const pop = commentWrapRef.current
     const popRect = pop?.getBoundingClientRect()
+    const size: TranslateWindowSize =
+      popRect !== undefined && popRect.width > 0 && popRect.height > 0
+        ? { width: popRect.width, height: popRect.height }
+        : FALLBACK_WINDOW_SIZE
     const saved = persistence().load()
+    let position: TranslateWindowPosition
+    let clampSize = FALLBACK_WINDOW_SIZE
     if (saved !== null) {
-      const clamped = clampTranslateWindow(
-        saved.left,
-        saved.top,
-        FALLBACK_WINDOW_SIZE,
-        viewport,
-      )
-      const next: TranslateWindowState = { left: clamped.left, top: clamped.top, pinned: true }
-      applyWindowState(next)
-      saveWindow(next)
-    } else if (popRect !== undefined) {
-      const clamped = clampTranslateWindow(
-        popRect.left,
-        popRect.top,
-        { width: popRect.width || FALLBACK_WINDOW_SIZE.width, height: popRect.height || FALLBACK_WINDOW_SIZE.height },
-        viewport,
-      )
-      const next: TranslateWindowState = { left: clamped.left, top: clamped.top, pinned: true }
-      applyWindowState(next)
-      saveWindow(next)
+      position = saved
     } else {
-      const clamped = clampTranslateWindow(
-        viewport.width - FALLBACK_WINDOW_SIZE.width - 8,
-        8,
-        FALLBACK_WINDOW_SIZE,
-        viewport,
-      )
-      const next: TranslateWindowState = { left: clamped.left, top: clamped.top, pinned: true }
-      applyWindowState(next)
-      saveWindow(next)
+      const selection = currentSelectionAnchor()
+      if (selection !== null) {
+        position = placeTranslateWindowNear(selection, size, viewport)
+        clampSize = size
+      } else if (popRect !== undefined) {
+        position = { left: popRect.left, top: popRect.top }
+        clampSize = size
+      } else {
+        position = {
+          left: viewport.width - FALLBACK_WINDOW_SIZE.width - TRANSLATE_WINDOW_MARGIN,
+          top: TRANSLATE_WINDOW_MARGIN,
+        }
+      }
     }
+    const clamped = clampTranslateWindow(
+      position.left,
+      position.top,
+      clampSize,
+      viewport,
+    )
+    const next: TranslateWindowState = { left: clamped.left, top: clamped.top, pinned: true }
+    applyWindowState(next)
+    saveWindow(next)
     dismissHostPill()
     dismissMenu()
     clearNativeSelection()
